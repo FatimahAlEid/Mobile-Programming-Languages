@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.example.brideline.navigation.BrideNavGraph
 import com.example.brideline.ui.theme.BridelineTheme
 import com.google.firebase.firestore.FirebaseFirestore
 
@@ -21,10 +22,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             BridelineTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
+                    BrideNavGraph(modifier = Modifier.padding(innerPadding))
                 }
             }
         }
