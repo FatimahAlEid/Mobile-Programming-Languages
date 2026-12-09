@@ -1,4 +1,4 @@
-package com.example.brideline
+package com.example.pride.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
