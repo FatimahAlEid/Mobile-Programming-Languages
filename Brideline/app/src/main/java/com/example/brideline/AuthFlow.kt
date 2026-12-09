@@ -73,7 +73,7 @@ fun AuthFlow(
                         val uid = authResult.user?.uid
                             ?: throw Exception("Failed to get user ID.")
 
-                        // 2. مطابقة مسمى الدور مع قاعدة البيانات: "bride", "groom", "provider"
+                        // 2. تحديد الدور: "bride", "groom", "provider"
                         val roleString = when (submittedState.role) {
                             SignupRole.BRIDE -> "bride"
                             SignupRole.GROOM -> "groom"
@@ -86,7 +86,7 @@ fun AuthFlow(
                             ""
                         }
 
-                        // 3. الحفظ في مجموعة "User"
+                        // 3. حفظ بيانات المستخدم في مجموعة "User"
                         val userMap = hashMapOf(
                             "email" to submittedState.email.trim(),
                             "fullName" to submittedState.fullName.trim(),
@@ -96,7 +96,7 @@ fun AuthFlow(
                         )
                         db.collection("User").document(uid).set(userMap).await()
 
-                        // 4. حفظ التفاصيل الإضافية حسب الدور في المجموعات المنفصلة
+                        // 4. حفظ تفاصيل الدور في المجموعات الخاصة به
                         when (submittedState.role) {
                             SignupRole.BRIDE -> {
                                 val generatedWeddingCode = UUID.randomUUID().toString()
@@ -120,9 +120,17 @@ fun AuthFlow(
                                 val code = submittedState.weddingCode.trim().uppercase()
 
                                 if (code.isNotEmpty()) {
-                                    db.collection("Wedding").document(code)
-                                        .update("groomId", uid)
+                                    val weddingQuery = db.collection("Wedding")
+                                        .whereEqualTo("weddingCode", code)
+                                        .get()
                                         .await()
+
+                                    if (!weddingQuery.isEmpty) {
+                                        val weddingDocId = weddingQuery.documents.first().id
+                                        db.collection("Wedding").document(weddingDocId)
+                                            .update("groomId", uid)
+                                            .await()
+                                    }
                                 }
 
                                 if (submittedState.budget.isNotBlank()) {
@@ -209,7 +217,7 @@ fun AuthFlow(
                             ?: throw Exception("User not found.")
 
                         val userDoc = db.collection("User").document(uid).get().await()
-                        val role = userDoc.getString("role") ?: "bride"
+                        val role = userDoc.getString("role")?.trim()?.lowercase() ?: "groom"
 
                         isLoading = false
                         onAuthSuccess(role)
