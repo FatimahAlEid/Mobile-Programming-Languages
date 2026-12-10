@@ -33,15 +33,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 private val DetailBackground = Color(0xFFECEDF3)
@@ -55,20 +49,6 @@ private val DetailFont = FontFamily(
     Font(R.font.archivo_semibold, FontWeight.SemiBold)
 )
 
-private data class BookingDetails(
-    val provider: String,
-    val category: String,
-    val region: String,
-    val status: String,
-    val date: String,
-    val time: String,
-    val location: String,
-    val service: String,
-    val price: String,
-    val paymentStatus: String,
-    val reviewed: Boolean = false
-)
-
 @Composable
 fun AppointmentDetailsScreen(
     weddingId: String,
@@ -79,129 +59,16 @@ fun AppointmentDetailsScreen(
     modifier: Modifier = Modifier,
     onHome: (() -> Unit)? = null,
     onServices: (() -> Unit)? = null,
-    onProfile: (() -> Unit)? = null
+    onProfile: (() -> Unit)? = null,
+    viewModel: AppointmentDetailsViewModel = viewModel(
+        key = "$weddingId-$appointmentId",
+        factory = AppointmentDetailsViewModel.Factory(weddingId, appointmentId)
+    )
 ) {
-    val isPreviewMode = weddingId == "preview-wedding"
+    val uiState by viewModel.uiState.collectAsState()
+    val booking = uiState.booking
 
-    if (isPreviewMode) {
-        var previewBooking by remember(appointmentId) {
-            mutableStateOf(
-                when (appointmentId) {
-                    "2" -> BookingDetails(
-                        provider = "Bloom Events",
-                        category = "Flowers",
-                        region = "Eastern Province",
-                        status = "Pending",
-                        date = "23 November 2026",
-                        time = "03:44 AM",
-                        location = "Khobar",
-                        service = "Floral Arrangement",
-                        price = "SAR 450",
-                        paymentStatus = "Deposit Due"
-                    )
-                    "3" -> BookingDetails(
-                        provider = "Pearl Hall",
-                        category = "Venue",
-                        region = "Eastern Province",
-                        status = "Completed",
-                        date = "20 November 2026",
-                        time = "05:00 PM",
-                        location = "Dammam",
-                        service = "Hall Booking",
-                        price = "SAR 1500",
-                        paymentStatus = "Paid",
-                        reviewed = false
-                    )
-                    else -> BookingDetails(
-                        provider = "Rose Studio",
-                        category = "Photography",
-                        region = "Eastern Province",
-                        status = "Confirmed",
-                        date = "22 November 2026",
-                        time = "03:44 AM",
-                        location = "Dammam",
-                        service = "Wedding Photography",
-                        price = "SAR 800",
-                        paymentStatus = "Paid"
-                    )
-                }
-            )
-        }
-
-        DetailsContent(
-            booking = previewBooking,
-            onBack = onBack,
-            onMessage = { onMessageProvider(appointmentId) },
-            onReview = { onLeaveReview(appointmentId, previewBooking.provider) },
-            onCancel = { previewBooking = previewBooking.copy(status = "Cancelled") },
-            cancelling = false,
-            cancelError = null,
-            onHome = onHome,
-            onServices = onServices,
-            onProfile = onProfile,
-            modifier = modifier
-        )
-        return
-    }
-
-    val db = remember { FirebaseFirestore.getInstance() }
-    val scope = rememberCoroutineScope()
-
-    var details by remember(weddingId, appointmentId) {
-        mutableStateOf<BookingDetails?>(null)
-    }
-    var loading by remember(weddingId, appointmentId) { mutableStateOf(true) }
-    var loadError by remember(weddingId, appointmentId) {
-        mutableStateOf<String?>(null)
-    }
-    var retry by remember { mutableIntStateOf(0) }
-    var cancelling by remember(appointmentId) { mutableStateOf(false) }
-    var cancelError by remember(appointmentId) { mutableStateOf<String?>(null) }
-
-    DisposableEffect(weddingId, appointmentId, retry) {
-        loading = true
-        loadError = null
-
-        val listener = if (weddingId.isBlank() || appointmentId.isBlank()) {
-            loading = false
-            loadError = "Appointment not found."
-            null
-        } else {
-            db.collection("bookings")
-                .document(appointmentId)
-                .addSnapshotListener { snapshot, failure ->
-                    loading = false
-
-                    if (failure != null) {
-                        loadError = failure.localizedMessage ?: "Could not load appointment."
-                    } else if (
-                        snapshot == null ||
-                        !snapshot.exists() ||
-                        snapshot.get("weddingId") != weddingId
-                    ) {
-                        details = null
-                        loadError = "Appointment not found."
-                    } else {
-                        runCatching { snapshot.toBookingDetails() }
-                            .onSuccess {
-                                details = it
-                                loadError = null
-                            }
-                            .onFailure {
-                                details = null
-                                loadError = it.localizedMessage
-                                    ?: "Could not read appointment details."
-                            }
-                    }
-                }
-        }
-
-        onDispose { listener?.remove() }
-    }
-
-    val booking = details
-
-    if (loading || loadError != null || booking == null) {
+    if (uiState.isLoading || uiState.loadError != null || booking == null) {
         Column(
             modifier = modifier
                 .fillMaxSize()
@@ -218,15 +85,15 @@ fun AppointmentDetailsScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (loading) {
+                if (uiState.isLoading) {
                     CircularProgressIndicator(color = DetailRose)
                 } else {
                     Text(
-                        text = loadError ?: "Appointment not found.",
+                        text = uiState.loadError ?: "Appointment not found.",
                         color = DetailInk,
                         textAlign = TextAlign.Center
                     )
-                    TextButton(onClick = { retry++ }) {
+                    TextButton(onClick = viewModel::loadAppointment) {
                         Text("Retry", color = DetailRose)
                     }
                 }
@@ -242,90 +109,14 @@ fun AppointmentDetailsScreen(
         onBack = onBack,
         onMessage = { onMessageProvider(appointmentId) },
         onReview = { onLeaveReview(appointmentId, booking.provider) },
-        onCancel = {
-            if (!cancelling) {
-                cancelling = true
-                cancelError = null
-
-                scope.launch {
-                    try {
-                        val ref = db.collection("bookings").document(appointmentId)
-
-                        db.runTransaction { transaction ->
-                            val current = transaction.get(ref)
-
-                            check(current.exists() && current.get("weddingId") == weddingId) {
-                                "Appointment not found."
-                            }
-
-                            val status = current.getString("status")
-                                .orEmpty()
-                                .trim()
-                                .lowercase(Locale.ROOT)
-
-                            check(status !in setOf("completed", "cancelled", "canceled")) {
-                                "This booking can no longer be cancelled."
-                            }
-
-                            transaction.update(ref, "status", "Cancelled")
-                            Unit
-                        }.await()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        cancelError = e.localizedMessage ?: "Could not cancel booking."
-                    } finally {
-                        cancelling = false
-                    }
-                }
-            }
-        },
-        cancelling = cancelling,
-        cancelError = cancelError,
+        onCancel = viewModel::cancelBooking,
+        cancelling = uiState.isCancelling,
+        cancelError = uiState.cancelError,
         onHome = onHome,
         onServices = onServices,
         onProfile = onProfile,
         modifier = modifier
     )
-}
-
-private fun DocumentSnapshot.toBookingDetails(): BookingDetails {
-    fun textField(name: String): String =
-        (get(name) as? String).orEmpty().trim()
-
-    val scheduledDate = requireNotNull(getTimestamp("scheduledDate")) {
-        "Appointment date is missing."
-    }.toDate()
-
-    val priceText = get("price")?.toString()?.trim().orEmpty()
-    val displayPrice = when {
-        priceText.isBlank() -> "Not specified"
-        priceText.toBigDecimalOrNull() != null -> {
-            val amount = priceText.toBigDecimal().stripTrailingZeros().toPlainString()
-            "SAR $amount"
-        }
-        else -> priceText
-    }
-
-    return BookingDetails(
-        provider = textField("providerName").ifBlank { "Service Provider" },
-        category = textField("category"),
-        region = textField("region"),
-        status = textField("status").ifBlank { "Unknown" },
-        date = formatBookingDate(scheduledDate, "d MMMM yyyy"),
-        time = formatBookingDate(scheduledDate, "h:mm a"),
-        location = textField("location").ifBlank { "Not specified" },
-        service = textField("serviceName")
-            .ifBlank { textField("service") }
-            .ifBlank { "Not specified" },
-        price = displayPrice,
-        paymentStatus = textField("paymentStatus").ifBlank { "Not specified" },
-        reviewed = get("reviewed") == true
-    )
-}
-
-private fun formatBookingDate(date: Date, pattern: String): String {
-    return SimpleDateFormat(pattern, Locale.ENGLISH).format(date)
 }
 
 @Composable
