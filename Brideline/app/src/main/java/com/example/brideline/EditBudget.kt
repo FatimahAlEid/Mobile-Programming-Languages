@@ -71,7 +71,8 @@ private val editCategories = listOf(
     EditCategory("venues", "Venues"),
     EditCategory("buffet", "Buffet"),
     EditCategory("dj", "DJ"),
-    EditCategory("photo", "Photography")
+    EditCategory("photo", "Photography"),
+    EditCategory("florists", "Florists")
 )
 
 private val amountPattern = Regex("[0-9]{0,12}(\\.[0-9]{0,2})?")
@@ -107,12 +108,12 @@ fun EditBudgetScreen(
     initialCategories: List<BudgetCategoryUi> = emptyList()
 ) {
     val existing = remember(initialCategories) {
-        initialCategories.associateBy { it.id }
+        initialCategories.associateBy { it.category.trim().lowercase(Locale.ROOT) }
     }
 
     val initialAmounts = remember(existing) {
         editCategories.map { category ->
-            inputAmount(existing[category.id]?.allocatedAmount ?: 0.0)
+            inputAmount(existing[category.name.lowercase(Locale.ROOT)]?.allocatedAmount ?: 0.0)
         }
     }
 
@@ -125,8 +126,13 @@ fun EditBudgetScreen(
     }
 
     val totalBudget = totalText.amount()
+    val extraCategories = initialCategories.filter { item ->
+        editCategories.none { it.name.equals(item.category.trim(), ignoreCase = true) }
+    }
     val totalAllocated = amounts.fold(BigDecimal.ZERO) { sum, value ->
         sum + value.amount()
+    } + extraCategories.fold(BigDecimal.ZERO) { sum, item ->
+        sum + BigDecimal.valueOf(item.allocatedAmount)
     }
 
     val focusManager = LocalFocusManager.current
@@ -261,19 +267,20 @@ fun EditBudgetScreen(
             )
 
             Button(
+                enabled = totalAllocated <= totalBudget && totalText != "." && amounts.none { it == "." },
                 onClick = {
                     focusManager.clearFocus()
 
                     val updatedCategories = editCategories.mapIndexed { index, category ->
                         BudgetCategoryUi(
-                            id = category.id,
+                            id = existing[category.name.lowercase(Locale.ROOT)]?.id ?: category.id,
                             category = category.name,
                             allocatedAmount = amounts[index].amount().toDouble(),
-                            spentAmount = existing[category.id]?.spentAmount ?: 0.0
+                            spentAmount = existing[category.name.lowercase(Locale.ROOT)]?.spentAmount ?: 0.0
                         )
                     }
 
-                    onSave(totalBudget.toDouble(), updatedCategories)
+                    onSave(totalBudget.toDouble(), updatedCategories + extraCategories)
                 },
                 modifier = Modifier
                     .fillMaxWidth()

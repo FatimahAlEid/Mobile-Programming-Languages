@@ -1,5 +1,8 @@
 package com.example.brideline
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -34,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -67,7 +70,8 @@ private data class BookingPayment(
     val amount: Double?,
     val status: String,
     val dueDate: Date?,
-    val paidDate: Date?
+    val paidDate: Date?,
+    val paymentProof: String = ""
 )
 
 private data class BookingInvoice(
@@ -84,11 +88,12 @@ private data class DetailsResult<T>(
 )
 
 private fun categoryKey(value: String): String =
-    when (val key = value.trim().lowercase(Locale.ROOT)) {
+    when (val key = value.trim().lowercase(Locale.ROOT).replace('_', ' ')) {
         "hair", "hair stylist", "hair stylists" -> "hair"
         "makeup", "makeup artist", "makeup artists" -> "makeup"
         "venue", "venues" -> "venues"
         "photography", "photo" -> "photo"
+        "florist", "florists" -> "florists"
         else -> key
     }
 
@@ -100,6 +105,7 @@ private fun categoryTitle(categoryId: String): String =
         "buffet" -> "Buffet"
         "dj" -> "DJ"
         "photo" -> "Photography"
+        "florists" -> "Florist"
         else -> categoryId
     }
 
@@ -153,6 +159,55 @@ private fun <T> observeDetails(
     return result
 }
 
+// Read only the provider documents referenced by this wedding's bookings.
+@Composable
+private fun observeBusinesses(
+    repository: BudgetRepository,
+    businessIds: List<String>
+): DetailsResult<DocumentSnapshot> {
+    var result by remember(repository, businessIds) {
+        mutableStateOf(DetailsResult<DocumentSnapshot>(loading = businessIds.isNotEmpty()))
+    }
+
+    DisposableEffect(repository, businessIds) {
+        val documents = mutableMapOf<String, DocumentSnapshot>()
+        val failures = mutableMapOf<String, String>()
+        val completed = mutableSetOf<String>()
+
+        fun publish() {
+            result = DetailsResult(
+                rows = businessIds.mapNotNull { documents[it] },
+                loading = completed.size < businessIds.size,
+                error = failures.values.firstOrNull()
+            )
+        }
+
+        val listeners = businessIds.map { id ->
+            repository.businessDocument(id).addSnapshotListener { snapshot, error ->
+                completed.add(id)
+                when {
+                    error != null -> {
+                        failures[id] = error.localizedMessage ?: "Could not load service provider."
+                        documents.remove(id)
+                    }
+                    snapshot == null || !snapshot.exists() -> {
+                        failures[id] = "Service provider not found: $id"
+                        documents.remove(id)
+                    }
+                    else -> {
+                        failures.remove(id)
+                        documents[id] = snapshot
+                    }
+                }
+                publish()
+            }
+        }
+        if (businessIds.isEmpty()) publish()
+        onDispose { listeners.forEach { it.remove() } }
+    }
+    return result
+}
+
 @Composable
 fun BudgetCategoryDetailsScreen(
     weddingId: String,
@@ -165,7 +220,8 @@ fun BudgetCategoryDetailsScreen(
     onAddPayment: (bookingId: String) -> Unit,
     onViewInvoice: (bookingId: String, invoiceId: String) -> Unit,
     modifier: Modifier = Modifier,
-    openPaymentLocally: Boolean = true
+    openPaymentLocally: Boolean = true,
+    openInvoiceLocally: Boolean = true
 ) {
     var selectedBookingId by rememberSaveable(weddingId, categoryId) {
         mutableStateOf<String?>(null)
@@ -175,6 +231,7 @@ fun BudgetCategoryDetailsScreen(
     }
 
     val bookingId = paymentBookingId
+    BackHandler(enabled = bookingId != null) { paymentBookingId = null }
 
     if (bookingId != null) {
         AddPaymentScreen(
@@ -199,7 +256,14 @@ fun BudgetCategoryDetailsScreen(
         return
     }
 
-    val title = categoryTitle(categoryId)
+    // Budget document IDs follow weddingId_category (e.g. wedding_demo_01_hair_stylists).
+    // Also accept the short IDs used by the original UI and sample previews.
+    val categoryName = categoryId.removePrefix("${weddingId}_")
+    val title = categoryTitle(categoryName)
+    val repository = remember { BudgetRepository() }
+    val context = LocalContext.current
+    var invoiceError by remember(weddingId, categoryId) { mutableStateOf<String?>(null) }
+    var openingInvoice by remember(weddingId, categoryId) { mutableStateOf(false) }
 
     DetailsLayout(
         title = title,
@@ -214,106 +278,172 @@ fun BudgetCategoryDetailsScreen(
             DetailsMessage("Your wedding could not be identified.")
         } else {
             key(weddingId, categoryId) {
-                val db = remember { FirebaseFirestore.getInstance() }
-                val bookingsQuery = remember(db, weddingId) {
-                    db.collection("bookings").whereEqualTo("weddingId", weddingId)
+                val bookingsQuery = remember(repository, weddingId) {
+                    repository.bookingsForWedding(weddingId)
                 }
-                val bookings = observeDetails(bookingsQuery) { documents ->
-                    documents.filter { document ->
-                        val category = document.getString("categoryId")
-                            .orEmpty()
-                            .ifBlank { document.getString("category").orEmpty() }
-                        categoryKey(category) == categoryKey(categoryId)
-                    }.map { document ->
+                val bookingDocuments = observeDetails(bookingsQuery) { it }
+
+                if (bookingDocuments.loading) {
+                    DetailsLoading()
+                } else if (bookingDocuments.error != null) {
+                    DetailsMessage(bookingDocuments.error)
+                } else {
+                    val businessIds = bookingDocuments.rows.mapNotNull { document ->
+                        document.getString("businessId")?.takeIf { it.isNotBlank() }
+                    }.distinct().sorted()
+                    val businesses = observeBusinesses(repository, businessIds)
+                    val businessById = businesses.rows.associateBy { it.id }
+
+                    val bookings = bookingDocuments.rows.mapNotNull { document ->
+                        val businessId = document.getString("businessId") ?: return@mapNotNull null
+                        val business = businessById[businessId] ?: return@mapNotNull null
+                        val category = business.getString("category").orEmpty()
+                        if (categoryKey(category) != categoryKey(categoryName)) {
+                            return@mapNotNull null
+                        }
                         CategoryBooking(
                             id = document.id,
-                            provider = document.getString("providerName")
-                                .orEmpty()
-                                .ifBlank { "Service provider" },
-                            status = document.getString("status").orEmpty(),
-                            scheduledDate = document.getTimestamp("scheduledDate")?.toDate(),
-                            imageUrl = document.getString("imageUrl").orEmpty()
+                            provider = business.getString("businessName")
+                                .orEmpty().ifBlank { "Service provider" },
+                            status = document.getString("bookingStatus").orEmpty(),
+                            scheduledDate = document.getTimestamp("appointmentAt")?.toDate(),
+                            imageUrl = "" // No provider photo field in the supplied Firestore schema.
                         )
-                    }.sortedWith(
-                        compareBy<CategoryBooking> {
-                            it.scheduledDate?.time ?: Long.MAX_VALUE
-                        }.thenBy { it.id }
-                    )
-                }
+                    }.sortedWith(compareBy<CategoryBooking> {
+                        it.scheduledDate?.time ?: Long.MAX_VALUE
+                    }.thenBy { it.id })
 
-                when {
-                    bookings.loading -> DetailsLoading()
-                    bookings.error != null -> DetailsMessage(bookings.error)
-                    bookings.rows.isEmpty() -> {
-                        DetailsMessage("No bookings in this category yet.")
-                    }
+                    when {
+                        businesses.loading -> DetailsLoading()
+                        businesses.error != null -> DetailsMessage(businesses.error)
+                        bookings.isEmpty() -> DetailsMessage("No bookings in this category yet.")
+                        else -> {
+                            val selected = bookings.firstOrNull { it.id == selectedBookingId }
+                                ?: bookings.first()
 
-                    else -> {
-                        val selected = bookings.rows.firstOrNull {
-                            it.id == selectedBookingId
-                        } ?: bookings.rows.first()
-
-                        key(selected.id) {
-                            val paymentsQuery = remember(db, selected.id) {
-                                db.collection("payments")
-                                    .whereEqualTo("bookingId", selected.id)
-                            }
-                            val invoicesQuery = remember(db, selected.id) {
-                                db.collection("invoices")
-                                    .whereEqualTo("bookingId", selected.id)
-                            }
-                            val payments = observeDetails(paymentsQuery) { documents ->
-                                documents.map { document ->
-                                    BookingPayment(
-                                        id = document.id,
-                                        title = document.getString("title")
-                                            .orEmpty()
-                                            .ifBlank { "Payment" },
-                                        amount = (document.get("amount") as? Number)?.toDouble(),
-                                        status = document.getString("status").orEmpty(),
-                                        dueDate = document.getTimestamp("dueDate")?.toDate(),
-                                        paidDate = document.getTimestamp("paidDate")?.toDate()
-                                    )
-                                }.sortedBy {
-                                    (it.dueDate ?: it.paidDate)?.time ?: Long.MAX_VALUE
+                            key(selected.id) {
+                                val paymentsQuery = remember(repository, selected.id) {
+                                    repository.paymentsForBooking(selected.id)
                                 }
-                            }
-                            val invoices = observeDetails(invoicesQuery) { documents ->
-                                documents.map { document ->
-                                    BookingInvoice(
-                                        id = document.id,
-                                        title = document.getString("title")
-                                            .orEmpty()
-                                            .ifBlank { "Invoice" },
-                                        amount = (document.get("amount") as? Number)?.toDouble(),
-                                        date = document.getTimestamp("invoiceDate")?.toDate()
-                                    )
-                                }.sortedByDescending { it.date?.time }
-                            }
-
-                            BookingDetailsList(
-                                title = title,
-                                bookings = bookings.rows,
-                                selectedId = selected.id,
-                                payments = payments,
-                                invoices = invoices,
-                                onSelect = { selectedBookingId = it },
-                                onAddPayment = {
-                                    if (openPaymentLocally) {
-                                        paymentBookingId = selected.id
-                                    } else {
-                                        onAddPayment(selected.id)
+                                val payments = observeDetails(paymentsQuery) { documents ->
+                                    documents.map { document ->
+                                        BookingPayment(
+                                            id = document.id,
+                                            title = document.getString("title")
+                                                .orEmpty().ifBlank { "Payment" },
+                                            amount = (document.get("amount") as? Number)?.toDouble(),
+                                            status = document.getString("status").orEmpty(),
+                                            dueDate = document.getTimestamp("dueDate")?.toDate(),
+                                            paidDate = document.getTimestamp("paidAt")?.toDate(),
+                                            paymentProof = document.getString("paymentProof").orEmpty()
+                                        )
+                                    }.sortedBy {
+                                        (it.dueDate ?: it.paidDate)?.time ?: Long.MAX_VALUE
                                     }
-                                },
-                                onViewInvoice = { invoiceId ->
-                                    onViewInvoice(selected.id, invoiceId)
                                 }
-                            )
+
+                                // Existing Payment documents contain proof paths, not separate invoices.
+                                val invoices = DetailsResult(
+                                    rows = payments.rows.filter { it.paymentProof.isNotBlank() }.map {
+                                        BookingInvoice(
+                                            id = it.id,
+                                            title = "Payment Proof",
+                                            amount = it.amount,
+                                            date = it.paidDate
+                                        )
+                                    }.sortedByDescending { it.date?.time },
+                                    loading = payments.loading,
+                                    error = payments.error
+                                )
+
+                                BookingDetailsList(
+                                    title = title,
+                                    bookings = bookings,
+                                    selectedId = selected.id,
+                                    payments = payments,
+                                    invoices = invoices,
+                                    onSelect = { selectedBookingId = it },
+                                    onAddPayment = {
+                                        if (openPaymentLocally) {
+                                            paymentBookingId = selected.id
+                                        } else {
+                                            onAddPayment(selected.id)
+                                        }
+                                    },
+                                    onViewInvoice = { invoiceId ->
+                                        if (!openInvoiceLocally) {
+                                            onViewInvoice(selected.id, invoiceId)
+                                        } else if (!openingInvoice) {
+                                            val proof = payments.rows.firstOrNull { it.id == invoiceId }
+                                                ?.paymentProof.orEmpty()
+                                            if (proof.isBlank()) {
+                                                invoiceError = "No payment proof was uploaded."
+                                            } else {
+                                                openingInvoice = true
+                                                repository.resolvePaymentProof(
+                                                    context = context,
+                                                    bookingId = selected.id,
+                                                    paymentId = invoiceId,
+                                                    proof = proof,
+                                                    onResult = { url ->
+                                                        openingInvoice = false
+                                                        try {
+                                                            val uri = Uri.parse(url)
+                                                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                                                if (uri.scheme == "content") {
+                                                                    val mime = when {
+                                                                        uri.lastPathSegment.orEmpty().endsWith(".pdf") -> "application/pdf"
+                                                                        uri.lastPathSegment.orEmpty().endsWith(".png") -> "image/png"
+                                                                        else -> "image/jpeg"
+                                                                    }
+                                                                    setDataAndType(uri, mime)
+                                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                                } else {
+                                                                    data = uri
+                                                                }
+                                                            }
+                                                            context.startActivity(intent)
+                                                        } catch (error: Exception) {
+                                                            invoiceError = error.localizedMessage
+                                                                ?: "No app available to open the file."
+                                                        }
+                                                    },
+                                                    onError = { error ->
+                                                        openingInvoice = false
+                                                        invoiceError = error.localizedMessage
+                                                            ?: "Could not open payment proof."
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (openingInvoice) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Opening payment proof") },
+            text = { CircularProgressIndicator(color = detailsRose) },
+            confirmButton = {}
+        )
+    }
+
+    invoiceError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { invoiceError = null },
+            title = { Text("Unable to open payment proof") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { invoiceError = null }) { Text("OK") }
+            }
+        )
     }
 }
 
