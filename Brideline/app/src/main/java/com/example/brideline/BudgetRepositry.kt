@@ -24,19 +24,71 @@ class BudgetRepository {
         weddingId: String,
         onResult: (Double) -> Unit,
         onError: (Exception) -> Unit
-    ): ListenerRegistration = db.collection("Wedding")
-        .document(weddingId)
-        .addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                onError(error)
-                return@addSnapshotListener
+    ): ListenerRegistration {
+        var signupBudgetListener: ListenerRegistration? = null
+        var active = true
+
+        fun amountOf(value: Any?): Double? {
+            val amount = when (value) {
+                is Number -> value.toDouble()
+                is String -> value.trim().toDoubleOrNull()
+                else -> null
             }
-            if (snapshot == null || !snapshot.exists()) {
-                onError(IllegalStateException("Wedding not found"))
-                return@addSnapshotListener
-            }
-            onResult(snapshot.getDouble("totalBudget") ?: 0.0)
+            return amount?.takeIf { it.isFinite() && it >= 0.0 }
         }
+
+        val weddingListener = db.collection("Wedding")
+            .document(weddingId)
+            .addSnapshotListener { snapshot, error ->
+                if (!active) return@addSnapshotListener
+                signupBudgetListener?.remove()
+                signupBudgetListener = null
+                if (error != null) {
+                    onError(error)
+                    return@addSnapshotListener
+                }
+                if (snapshot == null || !snapshot.exists()) {
+                    onError(IllegalStateException("Wedding not found"))
+                    return@addSnapshotListener
+                }
+
+                // Prefer the current total saved by the budget editor.
+                val savedTotal = amountOf(snapshot.get("totalBudget"))
+                if (savedTotal != null) {
+                    onResult(savedTotal)
+                    return@addSnapshotListener
+                }
+
+                // Existing groom signup stores its initial total under Budget/{groomId}.
+                val groomId = snapshot.getString("groomId").orEmpty()
+                val weddingCode = snapshot.getString("weddingCode").orEmpty()
+                if (groomId.isBlank() || weddingCode.isBlank()) {
+                    onResult(0.0)
+                    return@addSnapshotListener
+                }
+                signupBudgetListener = db.collection("Budget").document(groomId)
+                    .addSnapshotListener signup@{ budget, budgetError ->
+                        if (!active) return@signup
+                        if (budgetError != null) {
+                            onError(budgetError)
+                            return@signup
+                        }
+                        if (budget == null || !budget.exists() ||
+                            budget.getString("groomId") != groomId ||
+                            budget.getString("weddingCode") != weddingCode
+                        ) {
+                            onResult(0.0)
+                            return@signup
+                        }
+                        onResult(amountOf(budget.get("totalBudget")) ?: 0.0)
+                    }
+            }
+        return ListenerRegistration {
+            active = false
+            weddingListener.remove()
+            signupBudgetListener?.remove()
+        }
+    }
 
     fun observeCategories(
         weddingId: String,

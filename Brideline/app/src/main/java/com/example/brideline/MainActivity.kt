@@ -2,15 +2,32 @@ package com.example.brideline
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.example.brideline.navigation.BrideNavGraph
 import com.example.brideline.ui.theme.BridelineTheme
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.tasks.await
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,7 +46,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     "groom" -> {
-                        GroomHomeScreen()
+                        GroomBudgetNavigation()
                     }
                     "bride" -> {
                         BrideNavGraph()
@@ -39,6 +56,86 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+}
+
+// Groom-only navigation. Existing auth, bride and provider flows stay unchanged.
+@Composable
+private fun GroomBudgetNavigation() {
+    var showBudget by rememberSaveable { mutableStateOf(false) }
+
+    if (!showBudget) {
+        GroomHomeScreen(onBudget = { showBudget = true })
+    } else {
+        val returnHome: () -> Unit = { showBudget = false }
+        BackHandler(onBack = returnHome)
+        GroomWeddingBudget(onHome = returnHome)
+    }
+}
+
+@Composable
+private fun GroomWeddingBudget(onHome: () -> Unit) {
+    val uid = FirebaseAuth.getInstance().currentUser?.uid
+    var retry by remember { mutableStateOf(0) }
+    var weddingId by remember(uid, retry) { mutableStateOf<String?>(null) }
+    var error by remember(uid, retry) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(uid, retry) {
+        if (uid == null) {
+            error = "Please sign in to view your budget."
+            return@LaunchedEffect
+        }
+        try {
+            val result = FirebaseFirestore.getInstance()
+                .collection("Wedding")
+                .whereEqualTo("groomId", uid)
+                .limit(2)
+                .get()
+                .await()
+
+            when (result.size()) {
+                0 -> error = "No wedding is linked to your account."
+                1 -> weddingId = result.documents.first().id
+                else -> error = "Multiple weddings are linked to your account."
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.localizedMessage ?: "Unable to load your wedding."
+        }
+    }
+
+    val currentWeddingId = weddingId
+    if (currentWeddingId != null) {
+        BudgetOverviewRoute(
+            weddingId = currentWeddingId,
+            totalBudget = 0.0,
+            spentAmount = 0.0,
+            categories = emptyList(),
+            roleLabel = "Bride Line.Groom",
+            onBack = onHome,
+            onAllocate = {},
+            onEdit = {},
+            onHome = onHome,
+            onProfile = {},
+            onAddPayment = {},
+            onViewInvoice = { _, _ -> }
+        )
+    } else {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            val message = error
+            if (message == null) {
+                CircularProgressIndicator()
+            } else {
+                Text(message)
+                TextButton(onClick = { retry++ }) { Text("Retry") }
+            }
+            TextButton(onClick = onHome) { Text("Back") }
         }
     }
 }
