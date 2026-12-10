@@ -622,3 +622,4 @@ private fun BookedAppointmentsPreview() {
 private fun EmptyBookedAppointmentsPreview() {
     AppointmentsPreviewContent(empty = true)
 }
+

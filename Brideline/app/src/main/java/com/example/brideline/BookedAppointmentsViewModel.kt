@@ -1,13 +1,17 @@
 package com.example.brideline
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 data class AppointmentRow(
     val id: String,
@@ -49,9 +53,24 @@ class BookedAppointmentsViewModel(
             return
         }
 
+        if (weddingId == "preview-wedding") {
+            val now = System.currentTimeMillis()
+            val day = 86_400_000L
+            _uiState.value = BookedAppointmentsUiState(
+                rows = listOf(
+                    AppointmentRow("1", "Rose Studio", "Photography", now + day, "Confirmed", ""),
+                    AppointmentRow("2", "Bloom Events", "Flowers", now + 2 * day, "Pending", ""),
+                    AppointmentRow("3", "Pearl Hall", "Venue", now - day, "Completed", "")
+                ),
+                isLoading = false,
+                error = null
+            )
+            return
+        }
+
         _uiState.update { it.copy(isLoading = true, error = null) }
 
-        listenerRegistration = db.collection("bookings")
+        listenerRegistration = db.collection("Booking")
             .whereEqualTo("weddingId", weddingId)
             .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, failure ->
                 if (failure != null) {
@@ -65,37 +84,69 @@ class BookedAppointmentsViewModel(
                 }
 
                 if (snapshot != null) {
-                    runCatching {
-                        snapshot.documents.map { doc ->
-                            val date = requireNotNull(doc.getTimestamp("scheduledDate")) {
-                                "Booking ${doc.id} is missing scheduledDate."
+                    viewModelScope.launch {
+                        try {
+                            val bookings = snapshot.documents.map { doc ->
+                                val date = requireNotNull(
+                                    doc.getTimestamp("appointmentAt")
+                                        ?: doc.getTimestamp("scheduledDate")
+                                ) {
+                                    "Booking ${doc.id} is missing appointmentAt."
+                                }
+
+                                val businessId = doc.getString("businessId").orEmpty().trim()
+                                var providerName = doc.getString("providerName").orEmpty().trim()
+                                var categoryName = doc.getString("category").orEmpty().trim()
+                                var imageUrl = doc.getString("imageUrl").orEmpty().trim()
+
+                                if (businessId.isNotBlank() && (providerName.isBlank() || categoryName.isBlank())) {
+                                    val businessDoc = db.collection("BusinessDetails")
+                                        .document(businessId)
+                                        .get()
+                                        .await()
+                                    if (businessDoc.exists()) {
+                                        if (providerName.isBlank()) {
+                                            providerName = businessDoc.getString("businessName").orEmpty().trim()
+                                        }
+                                        if (categoryName.isBlank()) {
+                                            categoryName = businessDoc.getString("category").orEmpty().trim()
+                                        }
+                                        if (imageUrl.isBlank()) {
+                                            imageUrl = businessDoc.getString("imageUrl").orEmpty().trim()
+                                        }
+                                    }
+                                }
+
+                                val rawStatus = doc.getString("bookingStatus")
+                                    .orEmpty()
+                                    .ifBlank { doc.getString("status").orEmpty() }
+
+                                AppointmentRow(
+                                    id = doc.id,
+                                    provider = providerName.ifBlank { "Service Provider" },
+                                    category = categoryName,
+                                    time = date.toDate().time,
+                                    status = rawStatus,
+                                    imageUrl = imageUrl
+                                )
                             }
 
-                            AppointmentRow(
-                                id = doc.id,
-                                provider = doc.getString("providerName")
-                                    .orEmpty()
-                                    .ifBlank { "Service Provider" },
-                                category = doc.getString("category").orEmpty(),
-                                time = date.toDate().time,
-                                status = doc.getString("status").orEmpty(),
-                                imageUrl = doc.getString("imageUrl").orEmpty()
-                            )
-                        }
-                    }.onSuccess { bookings ->
-                        _uiState.update {
-                            it.copy(
-                                rows = bookings,
-                                error = null,
-                                isLoading = bookings.isEmpty() && snapshot.metadata.isFromCache
-                            )
-                        }
-                    }.onFailure { cause ->
-                        _uiState.update {
-                            it.copy(
-                                isLoading = false,
-                                error = cause.localizedMessage ?: "Check the booking fields."
-                            )
+                            _uiState.update {
+                                it.copy(
+                                    rows = bookings,
+                                    error = null,
+                                    isLoading = bookings.isEmpty() && snapshot.metadata.isFromCache
+                                )
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (cause: Exception) {
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    error = cause.localizedMessage ?: "Check the booking fields."
+                                )
+                            }
                         }
                     }
                 }

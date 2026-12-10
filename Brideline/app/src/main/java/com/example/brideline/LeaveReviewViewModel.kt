@@ -3,6 +3,7 @@ package com.example.brideline
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -32,16 +33,19 @@ class LeaveReviewViewModel(
     private val weddingId: String,
     private val appointmentId: String,
     initialProviderName: String,
-    private val isPreview: Boolean = false,
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
+    isPreview: Boolean = false,
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) : ViewModel() {
+
+    private val isPreviewMode = isPreview || weddingId == "preview-wedding"
 
     private val _uiState = MutableStateFlow(
         LeaveReviewUiState(
             displayProvider = initialProviderName.ifBlank { "Service Provider" },
-            category = if (isPreview) "Florist" else "",
-            region = if (isPreview) "Eastern Province" else "",
-            completedDateText = if (isPreview) "05 Oct 2026" else ""
+            category = if (isPreviewMode) "Florist" else "",
+            region = if (isPreviewMode) "Eastern Province" else "",
+            completedDateText = if (isPreviewMode) "05 Oct 2026" else ""
         )
     )
     val uiState: StateFlow<LeaveReviewUiState> = _uiState.asStateFlow()
@@ -53,30 +57,58 @@ class LeaveReviewViewModel(
     }
 
     private fun observeAppointment() {
-        if (isPreview || appointmentId.isBlank()) return
+        if (isPreviewMode || appointmentId.isBlank()) return
 
-        listenerRegistration = db.collection("bookings")
+        listenerRegistration = db.collection("Booking")
             .document(appointmentId)
             .addSnapshotListener { doc, _ ->
                 if (doc != null && doc.exists()) {
-                    val fetchedProvider = doc.getString("providerName").orEmpty().trim()
-                    val fetchedCategory = doc.getString("category").orEmpty().trim()
-                    val fetchedRegion = doc.getString("region").orEmpty().trim()
-                    val fetchedDate = doc.extractFormattedDate(
-                        "scheduledDate",
-                        "completedDate",
-                        "date",
-                        "appointmentDate",
-                        "createdAt"
-                    )
+                    viewModelScope.launch {
+                        try {
+                            var fetchedProvider = doc.getString("providerName").orEmpty().trim()
+                            var fetchedCategory = doc.getString("category").orEmpty().trim()
+                            var fetchedRegion = doc.getString("region").orEmpty().trim()
 
-                    _uiState.update { state ->
-                        state.copy(
-                            displayProvider = fetchedProvider.ifBlank { state.displayProvider },
-                            category = fetchedCategory,
-                            region = fetchedRegion,
-                            completedDateText = fetchedDate
-                        )
+                            val businessId = doc.getString("businessId").orEmpty().trim()
+                            if (businessId.isNotBlank() && (fetchedProvider.isBlank() || fetchedCategory.isBlank())) {
+                                val businessDoc = db.collection("BusinessDetails")
+                                    .document(businessId)
+                                    .get()
+                                    .await()
+                                if (businessDoc.exists()) {
+                                    if (fetchedProvider.isBlank()) {
+                                        fetchedProvider = businessDoc.getString("businessName").orEmpty().trim()
+                                    }
+                                    if (fetchedCategory.isBlank()) {
+                                        fetchedCategory = businessDoc.getString("category").orEmpty().trim()
+                                    }
+                                    if (fetchedRegion.isBlank()) {
+                                        fetchedRegion = businessDoc.getString("region").orEmpty().trim()
+                                    }
+                                }
+                            }
+
+                            val fetchedDate = doc.extractFormattedDate(
+                                "appointmentAt",
+                                "scheduledDate",
+                                "completedDate",
+                                "date",
+                                "appointmentDate",
+                                "createdAt"
+                            )
+
+                            _uiState.update { state ->
+                                state.copy(
+                                    displayProvider = fetchedProvider.ifBlank { state.displayProvider },
+                                    category = fetchedCategory,
+                                    region = fetchedRegion,
+                                    completedDateText = fetchedDate
+                                )
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                        }
                     }
                 }
             }
@@ -101,7 +133,7 @@ class LeaveReviewViewModel(
         val comment = reviewText.trim()
         _uiState.update { it.copy(error = null) }
 
-        if (isPreview) {
+        if (isPreviewMode) {
             _uiState.update { it.copy(previewSubmittedNotice = true) }
             onReviewSubmitted()
             return
@@ -110,36 +142,51 @@ class LeaveReviewViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true) }
             try {
-                val bookingRef = db.collection("bookings").document(appointmentId)
-                val reviewRef = db.collection("reviews").document()
-                val fallbackProvider = _uiState.value.displayProvider
+                val bookingRef = db.collection("Booking").document(appointmentId)
+                val ratingRef = db.collection("Rating").document(appointmentId)
+
+                val existingRating = db.collection("Rating")
+                    .whereEqualTo("bookingId", appointmentId)
+                    .limit(1)
+                    .get()
+                    .await()
+                check(existingRating.isEmpty) {
+                    "This appointment already has a review."
+                }
 
                 db.runTransaction { transaction ->
                     val booking = transaction.get(bookingRef)
                     check(booking.exists() && booking.getString("weddingId") == weddingId) {
                         "Appointment not found for this wedding."
                     }
-                    check(
-                        booking.getString("status").orEmpty().trim()
-                            .equals("completed", ignoreCase = true)
-                    ) {
+
+                    val status = booking.getString("bookingStatus")
+                        .orEmpty()
+                        .ifBlank { booking.getString("status").orEmpty() }
+                        .trim()
+
+                    check(status.equals("completed", ignoreCase = true)) {
                         "You can review a completed appointment."
                     }
-                    check(booking.getBoolean("reviewed") != true) {
+
+                    val existingDoc = transaction.get(ratingRef)
+                    check(!existingDoc.exists() && booking.getBoolean("reviewed") != true) {
                         "This appointment already has a review."
                     }
 
-                    val review = mapOf(
-                        "weddingId" to weddingId,
+                    val reviewerId = auth.currentUser?.uid
+                        ?: booking.getString("brideId").orEmpty()
+
+                    val ratingData = mapOf(
                         "bookingId" to appointmentId,
-                        "providerName" to booking.getString("providerName")
-                            .orEmpty().ifBlank { fallbackProvider },
-                        "rating" to rating,
+                        "businessId" to booking.getString("businessId").orEmpty(),
                         "review" to comment,
-                        "createdAt" to FieldValue.serverTimestamp()
+                        "reviewDate" to FieldValue.serverTimestamp(),
+                        "reviewerId" to reviewerId,
+                        "stars" to rating
                     )
 
-                    transaction.set(reviewRef, review)
+                    transaction.set(ratingRef, ratingData)
                     transaction.update(bookingRef, "reviewed", true)
                     Unit
                 }.await()

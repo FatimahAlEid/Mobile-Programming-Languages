@@ -77,7 +77,7 @@ class AppointmentDetailsViewModel(
 
         _uiState.update { it.copy(isLoading = true, loadError = null) }
 
-        listenerRegistration = db.collection("bookings")
+        listenerRegistration = db.collection("Booking")
             .document(appointmentId)
             .addSnapshotListener { snapshot, failure ->
                 if (failure != null) {
@@ -92,7 +92,7 @@ class AppointmentDetailsViewModel(
 
                 if (snapshot == null ||
                     !snapshot.exists() ||
-                    snapshot.get("weddingId") != weddingId
+                    snapshot.getString("weddingId") != weddingId
                 ) {
                     _uiState.update {
                         it.copy(
@@ -104,8 +104,9 @@ class AppointmentDetailsViewModel(
                     return@addSnapshotListener
                 }
 
-                runCatching { snapshot.toBookingDetails() }
-                    .onSuccess { details ->
+                viewModelScope.launch {
+                    try {
+                        val details = buildBookingDetails(snapshot)
                         _uiState.update {
                             it.copy(
                                 booking = details,
@@ -113,8 +114,9 @@ class AppointmentDetailsViewModel(
                                 loadError = null
                             )
                         }
-                    }
-                    .onFailure { error ->
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (error: Exception) {
                         _uiState.update {
                             it.copy(
                                 booking = null,
@@ -124,6 +126,7 @@ class AppointmentDetailsViewModel(
                             )
                         }
                     }
+                }
             }
     }
 
@@ -140,17 +143,18 @@ class AppointmentDetailsViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isCancelling = true, cancelError = null) }
             try {
-                val ref = db.collection("bookings").document(appointmentId)
+                val ref = db.collection("Booking").document(appointmentId)
 
                 db.runTransaction { transaction ->
                     val current = transaction.get(ref)
 
-                    check(current.exists() && current.get("weddingId") == weddingId) {
+                    check(current.exists() && current.getString("weddingId") == weddingId) {
                         "Appointment not found."
                     }
 
-                    val status = current.getString("status")
+                    val status = current.getString("bookingStatus")
                         .orEmpty()
+                        .ifBlank { current.getString("status").orEmpty() }
                         .trim()
                         .lowercase(Locale.ROOT)
 
@@ -158,7 +162,7 @@ class AppointmentDetailsViewModel(
                         "This booking can no longer be cancelled."
                     }
 
-                    transaction.update(ref, "status", "Cancelled")
+                    transaction.update(ref, "bookingStatus", "cancelled")
                     Unit
                 }.await()
             } catch (e: CancellationException) {
@@ -178,15 +182,57 @@ class AppointmentDetailsViewModel(
         super.onCleared()
     }
 
-    private fun DocumentSnapshot.toBookingDetails(): BookingDetails {
+    private suspend fun buildBookingDetails(doc: DocumentSnapshot): BookingDetails {
         fun textField(name: String): String =
-            (get(name) as? String).orEmpty().trim()
+            (doc.get(name) as? String).orEmpty().trim()
 
-        val scheduledDate = requireNotNull(getTimestamp("scheduledDate")) {
+        val scheduledDate = requireNotNull(
+            doc.getTimestamp("appointmentAt") ?: doc.getTimestamp("scheduledDate")
+        ) {
             "Appointment date is missing."
         }.toDate()
 
-        val priceText = get("price")?.toString()?.trim().orEmpty()
+        val businessId = textField("businessId")
+        val serviceId = textField("serviceId")
+
+        var providerName = textField("providerName")
+        var categoryName = textField("category")
+        var regionName = textField("region")
+        var locationName = textField("location")
+
+        if (businessId.isNotBlank()) {
+            val businessDoc = db.collection("BusinessDetails")
+                .document(businessId)
+                .get()
+                .await()
+            if (businessDoc.exists()) {
+                if (providerName.isBlank()) {
+                    providerName = businessDoc.getString("businessName").orEmpty().trim()
+                }
+                if (categoryName.isBlank()) {
+                    categoryName = businessDoc.getString("category").orEmpty().trim()
+                }
+                if (regionName.isBlank()) {
+                    regionName = businessDoc.getString("region").orEmpty().trim()
+                }
+                if (locationName.isBlank()) {
+                    locationName = businessDoc.getString("location").orEmpty().trim()
+                }
+            }
+        }
+
+        var serviceName = textField("serviceName").ifBlank { textField("service") }
+        if (serviceName.isBlank() && serviceId.isNotBlank()) {
+            val serviceDoc = db.collection("Service")
+                .document(serviceId)
+                .get()
+                .await()
+            if (serviceDoc.exists()) {
+                serviceName = serviceDoc.getString("serviceName").orEmpty().trim()
+            }
+        }
+
+        val priceText = doc.get("price")?.toString()?.trim().orEmpty()
         val displayPrice = when {
             priceText.isBlank() -> "Not specified"
             priceText.toBigDecimalOrNull() != null -> {
@@ -196,20 +242,42 @@ class AppointmentDetailsViewModel(
             else -> priceText
         }
 
+        val rawStatus = textField("bookingStatus")
+            .ifBlank { textField("status") }
+            .ifBlank { "Unknown" }
+
+        val rawPaymentStatus = textField("paymentStatus")
+            .ifBlank { "Not specified" }
+            .replaceFirstChar { it.uppercaseChar() }
+
+        val isReviewed = if (doc.get("reviewed") == true) {
+            true
+        } else {
+            val ratingById = db.collection("Rating").document(appointmentId).get().await()
+            if (ratingById.exists()) {
+                true
+            } else {
+                val ratingQuery = db.collection("Rating")
+                    .whereEqualTo("bookingId", appointmentId)
+                    .limit(1)
+                    .get()
+                    .await()
+                !ratingQuery.isEmpty
+            }
+        }
+
         return BookingDetails(
-            provider = textField("providerName").ifBlank { "Service Provider" },
-            category = textField("category"),
-            region = textField("region"),
-            status = textField("status").ifBlank { "Unknown" },
+            provider = providerName.ifBlank { "Service Provider" },
+            category = categoryName,
+            region = regionName,
+            status = rawStatus,
             date = formatBookingDate(scheduledDate, "d MMMM yyyy"),
             time = formatBookingDate(scheduledDate, "h:mm a"),
-            location = textField("location").ifBlank { "Not specified" },
-            service = textField("serviceName")
-                .ifBlank { textField("service") }
-                .ifBlank { "Not specified" },
+            location = locationName.ifBlank { "Not specified" },
+            service = serviceName.ifBlank { "Not specified" },
             price = displayPrice,
-            paymentStatus = textField("paymentStatus").ifBlank { "Not specified" },
-            reviewed = get("reviewed") == true
+            paymentStatus = rawPaymentStatus,
+            reviewed = isReviewed
         )
     }
 

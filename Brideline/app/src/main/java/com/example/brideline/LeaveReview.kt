@@ -58,6 +58,7 @@ fun LeaveReviewScreen(
     val uiState by viewModel.uiState.collectAsState()
     var rating by rememberSaveable(appointmentId) { mutableIntStateOf(0) }
     var reviewText by rememberSaveable(appointmentId) { mutableStateOf("") }
+    var submittedSuccess by rememberSaveable(appointmentId) { mutableStateOf(false) }
 
     val displayedDate = uiState.completedDateText.ifBlank { "05 Oct 2026" }
 
@@ -161,6 +162,7 @@ fun LeaveReviewScreen(
                             enabled = !uiState.isSubmitting,
                             onClick = {
                                 rating = star
+                                submittedSuccess = false
                                 viewModel.clearNotices()
                             }
                         ) {
@@ -184,6 +186,7 @@ fun LeaveReviewScreen(
                 value = reviewText,
                 onValueChange = {
                     reviewText = it
+                    submittedSuccess = false
                     viewModel.clearNotices()
                 },
                 enabled = !uiState.isSubmitting,
@@ -211,12 +214,14 @@ fun LeaveReviewScreen(
                 Text(it, color = ReviewRose, fontSize = 14.sp)
             }
 
-            if (uiState.previewSubmittedNotice) {
+            if (submittedSuccess || uiState.previewSubmittedNotice) {
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Preview: Review submitted ($rating/5).",
+                    text = "Your review has been submitted successfully.",
                     color = Color(0xFF406747),
-                    fontSize = 13.sp
+                    fontFamily = ReviewFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
                 )
             }
 
@@ -233,7 +238,11 @@ fun LeaveReviewScreen(
                     viewModel.submitReview(
                         rating = rating,
                         reviewText = reviewText,
-                        onReviewSubmitted = onReviewSubmitted
+                        onReviewSubmitted = {
+                            rating = 0
+                            reviewText = ""
+                            submittedSuccess = true
+                        }
                     )
                 }
             ) {
