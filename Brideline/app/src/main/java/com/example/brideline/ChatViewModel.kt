@@ -33,6 +33,7 @@ data class PendingAttachment(
 
 data class ChatUiState(
     val providerName: String = "Service Provider",
+    val chatSubtitle: String = "Chat with service provider",
     val providerImageUrl: String? = null,
     val currentUserPhotoUrl: String? = null,
     val currentUserId: String? = null,
@@ -51,7 +52,7 @@ class ChatViewModel(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) : ViewModel() {
 
-    private val isPreviewMode = appointmentId in setOf("1", "2", "3") && auth.currentUser == null
+    private val isPreviewMode = appointmentId in setOf("1", "2", "3", "preview-appointment")
 
     private val _uiState = MutableStateFlow(
         ChatUiState(
@@ -85,7 +86,6 @@ class ChatViewModel(
     }
 
     private fun loadPreviewChat() {
-        val now = System.currentTimeMillis()
         val provider = when (appointmentId) {
             "2" -> "Bloom Events"
             "3" -> "Pearl Hall"
@@ -93,22 +93,11 @@ class ChatViewModel(
         }
         _uiState.value = ChatUiState(
             providerName = provider,
-            currentUserId = "preview-user",
+            chatSubtitle = "Chat with service provider",
+            currentUserId = auth.currentUser?.uid ?: "preview-user",
+            currentUserPhotoUrl = auth.currentUser?.photoUrl?.toString(),
             isLoading = false,
-            messages = listOf(
-                ChatMessage(
-                    id = "m1",
-                    senderId = "provider",
-                    text = "Hello! How can we help with your wedding booking?",
-                    timestamp = now - 600_000L
-                ),
-                ChatMessage(
-                    id = "m2",
-                    senderId = "preview-user",
-                    text = "Hi! Just confirming our appointment details.",
-                    timestamp = now - 300_000L
-                )
-            )
+            messages = emptyList()
         )
     }
 
@@ -137,7 +126,7 @@ class ChatViewModel(
                     _uiState.update {
                         it.copy(
                             bookingError = failure.localizedMessage
-                                ?: "Could not load provider."
+                                ?: "Could not load conversation details."
                         )
                     }
                     return@addSnapshotListener
@@ -145,34 +134,90 @@ class ChatViewModel(
 
                 viewModelScope.launch {
                     try {
-                        var name = document?.getString("providerName").orEmpty().trim()
-                        var imageUrl = document?.getString("providerImageUrl")
+                        val currentUid = auth.currentUser?.uid.orEmpty()
+                        val businessId = document?.getString("businessId").orEmpty().trim()
+                        val brideId = document?.getString("brideId").orEmpty().trim()
+
+                        var userRole = ""
+                        var myPhotoUrl = auth.currentUser?.photoUrl?.toString()
+
+                        if (currentUid.isNotBlank()) {
+                            val currentUserDoc = db.collection("User")
+                                .document(currentUid)
+                                .get()
+                                .await()
+                            if (currentUserDoc.exists()) {
+                                userRole = currentUserDoc.getString("role").orEmpty().trim()
+                                val dbPhoto = currentUserDoc.getString("profileImage").orEmpty().trim()
+                                if (dbPhoto.isNotBlank()) {
+                                    myPhotoUrl = dbPhoto
+                                }
+                            }
+                        }
+
+                        var businessOwnerId = ""
+                        var providerName = document?.getString("providerName").orEmpty().trim()
+                        var providerImage = document?.getString("providerImageUrl")
                             ?: document?.getString("profileImageUrl")
                             ?: document?.getString("imageUrl")
 
-                        val businessId = document?.getString("businessId").orEmpty().trim()
-                        if (businessId.isNotBlank() && (name.isBlank() || imageUrl.isNullOrBlank())) {
+                        if (businessId.isNotBlank()) {
                             val businessDoc = db.collection("BusinessDetails")
                                 .document(businessId)
                                 .get()
                                 .await()
                             if (businessDoc.exists()) {
-                                if (name.isBlank()) {
-                                    name = businessDoc.getString("businessName").orEmpty().trim()
+                                businessOwnerId = businessDoc.getString("providerId")
+                                    ?: businessDoc.getString("userId")
+                                            ?: businessId
+                                if (providerName.isBlank()) {
+                                    providerName = businessDoc.getString("businessName").orEmpty().trim()
                                 }
-                                if (imageUrl.isNullOrBlank()) {
-                                    imageUrl = businessDoc.getString("imageUrl")
+                                if (providerImage.isNullOrBlank()) {
+                                    providerImage = businessDoc.getString("imageUrl")
                                         ?: businessDoc.getString("profileImageUrl")
                                 }
                             }
                         }
 
-                        _uiState.update {
-                            it.copy(
-                                bookingError = null,
-                                providerName = name.ifBlank { "Service Provider" },
-                                providerImageUrl = imageUrl
-                            )
+                        val isProviderUser = userRole.equals("provider", ignoreCase = true) ||
+                                (currentUid.isNotBlank() && (currentUid == businessId || currentUid == businessOwnerId))
+
+                        if (isProviderUser) {
+                            var clientName = ""
+                            var clientImage: String? = null
+
+                            if (brideId.isNotBlank()) {
+                                val clientDoc = db.collection("User")
+                                    .document(brideId)
+                                    .get()
+                                    .await()
+                                if (clientDoc.exists()) {
+                                    clientName = clientDoc.getString("fullName").orEmpty().trim()
+                                    clientImage = clientDoc.getString("profileImage")
+                                        ?.takeIf { it.isNotBlank() }
+                                }
+                            }
+
+                            _uiState.update {
+                                it.copy(
+                                    bookingError = null,
+                                    providerName = clientName.ifBlank { "Client" },
+                                    chatSubtitle = "Chat with client",
+                                    providerImageUrl = clientImage,
+                                    currentUserPhotoUrl = myPhotoUrl
+                                )
+                            }
+                        } else {
+                            _uiState.update {
+                                it.copy(
+                                    bookingError = null,
+                                    providerName = providerName.ifBlank { "Service Provider" },
+                                    chatSubtitle = "Chat with service provider",
+                                    providerImageUrl = providerImage,
+                                    currentUserPhotoUrl = myPhotoUrl
+                                )
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -226,9 +271,10 @@ class ChatViewModel(
 
     suspend fun sendMessage(text: String, attachment: PendingAttachment?) {
         if (isPreviewMode) {
+            val senderId = auth.currentUser?.uid ?: "preview-user"
             val newMsg = ChatMessage(
                 id = "preview_${System.currentTimeMillis()}",
-                senderId = "preview-user",
+                senderId = senderId,
                 text = text,
                 timestamp = System.currentTimeMillis(),
                 type = attachment?.type ?: "text",

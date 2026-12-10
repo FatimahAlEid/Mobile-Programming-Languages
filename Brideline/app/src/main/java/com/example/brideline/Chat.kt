@@ -87,6 +87,7 @@ fun ChatScreen(
 
     ChatScreenContent(
         providerName = uiState.providerName,
+        chatSubtitle = uiState.chatSubtitle,
         providerImageUrl = uiState.providerImageUrl,
         currentUserPhotoUrl = uiState.currentUserPhotoUrl,
         currentUserId = uiState.currentUserId,
@@ -107,6 +108,7 @@ fun ChatScreen(
 @Composable
 private fun ChatScreenContent(
     providerName: String,
+    chatSubtitle: String,
     providerImageUrl: String?,
     currentUserPhotoUrl: String?,
     currentUserId: String?,
@@ -275,7 +277,7 @@ private fun ChatScreenContent(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "Chat with service provider",
+                    text = chatSubtitle,
                     color = ChatMuted,
                     fontSize = 12.sp
                 )
@@ -980,6 +982,7 @@ private fun ChatScreenPreview() {
     MaterialTheme {
         ChatScreenContent(
             providerName = "Rose Studio",
+            chatSubtitle = "Chat with service provider",
             providerImageUrl = null,
             currentUserPhotoUrl = null,
             currentUserId = "customer",

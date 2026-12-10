@@ -40,12 +40,25 @@ class LeaveReviewViewModel(
 
     private val isPreviewMode = isPreview || weddingId == "preview-wedding"
 
+    private val previewCategory = when {
+        initialProviderName.contains("Pearl", ignoreCase = true) -> "Venue"
+        initialProviderName.contains("Bloom", ignoreCase = true) -> "Flowers"
+        initialProviderName.contains("Rose", ignoreCase = true) -> "Photography"
+        else -> "Florist"
+    }
+
+    private val previewDate = when {
+        initialProviderName.contains("Pearl", ignoreCase = true) -> "20 Nov 2026"
+        initialProviderName.contains("Bloom", ignoreCase = true) -> "23 Nov 2026"
+        else -> "22 Nov 2026"
+    }
+
     private val _uiState = MutableStateFlow(
         LeaveReviewUiState(
             displayProvider = initialProviderName.ifBlank { "Service Provider" },
-            category = if (isPreviewMode) "Florist" else "",
+            category = if (isPreviewMode) previewCategory else "",
             region = if (isPreviewMode) "Eastern Province" else "",
-            completedDateText = if (isPreviewMode) "05 Oct 2026" else ""
+            completedDateText = if (isPreviewMode) previewDate else ""
         )
     )
     val uiState: StateFlow<LeaveReviewUiState> = _uiState.asStateFlow()
