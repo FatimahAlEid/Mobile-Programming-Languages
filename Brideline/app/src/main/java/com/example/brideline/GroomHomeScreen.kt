@@ -136,7 +136,7 @@ private fun GroomHomeBody(data: GroomHomeInfo, onPaymentHistory: () -> Unit, onD
                 OverviewTile("📄", "Remaining", homeSar(data.remaining), Modifier.weight(1f))
             }
 
-            HomeSectionTitle("Upcoming Appointments")
+            HomeSectionTitle("Upcoming Payments")
             val up = data.upcoming
             if (up == null) {
                 Text("No upcoming payments 🎉", color = MaterialTheme.colorScheme.onSurfaceVariant)

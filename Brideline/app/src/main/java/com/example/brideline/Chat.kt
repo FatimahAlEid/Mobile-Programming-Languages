@@ -45,13 +45,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.example.brideline.ui.BridelineServicesBottomBar
 import com.example.brideline.ui.ServicesNavTab
-import com.google.firebase.Timestamp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.XYTileSource
@@ -76,22 +71,6 @@ private val ChatFont = FontFamily(
     Font(R.font.archivo_semibold, FontWeight.SemiBold)
 )
 
-data class ChatMessage(
-    val id: String = "",
-    val senderId: String = "",
-    val text: String = "",
-    val timestamp: Long? = null,
-    val type: String = "text",
-    val attachmentUrl: String? = null,
-    val attachmentName: String? = null
-)
-
-private data class PendingAttachment(
-    val type: String,
-    val name: String,
-    val url: String?
-)
-
 @Composable
 fun ChatScreen(
     appointmentId: String,
@@ -99,134 +78,37 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
     onHome: () -> Unit = {},
     onServices: () -> Unit = {},
-    onProfile: () -> Unit = {}
+    onProfile: () -> Unit = {},
+    viewModel: ChatViewModel = remember(appointmentId) {
+        ChatViewModel(appointmentId)
+    }
 ) {
-    val db = remember { FirebaseFirestore.getInstance() }
-    val auth = remember { FirebaseAuth.getInstance() }
-    var user by remember { mutableStateOf(auth.currentUser) }
+    val uiState by viewModel.uiState.collectAsState()
 
-    DisposableEffect(auth) {
-        val listener = FirebaseAuth.AuthStateListener {
-            user = it.currentUser
+    ChatScreenContent(
+        providerName = uiState.providerName,
+        chatSubtitle = uiState.chatSubtitle,
+        providerImageUrl = uiState.providerImageUrl,
+        currentUserPhotoUrl = uiState.currentUserPhotoUrl,
+        currentUserId = uiState.currentUserId,
+        messages = uiState.messages,
+        loading = uiState.isLoading,
+        error = uiState.error,
+        onBack = onBack,
+        onHome = onHome,
+        onServices = onServices,
+        onProfile = onProfile,
+        modifier = modifier,
+        onSend = { text, attachment ->
+            viewModel.sendMessage(text, attachment)
         }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
-    }
-
-    key(appointmentId, user?.uid) {
-        var providerName by remember { mutableStateOf("Service Provider") }
-        var providerImageUrl by remember { mutableStateOf<String?>(null) }
-        var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
-        var loading by remember { mutableStateOf(true) }
-        var bookingError by remember { mutableStateOf<String?>(null) }
-        var chatError by remember { mutableStateOf<String?>(null) }
-
-        DisposableEffect(db, appointmentId) {
-            if (appointmentId.isBlank()) {
-                loading = false
-                chatError = "Appointment not found."
-                onDispose {}
-            } else {
-                val bookingListener = db.collection("bookings")
-                    .document(appointmentId)
-                    .addSnapshotListener { document, failure ->
-                        if (failure != null) {
-                            bookingError = failure.localizedMessage
-                                ?: "Could not load provider."
-                        } else {
-                            bookingError = null
-                            providerName = document?.getString("providerName")
-                                .orEmpty()
-                                .ifBlank { "Service Provider" }
-
-                            providerImageUrl = document?.getString("providerImageUrl")
-                                ?: document?.getString("profileImageUrl")
-                                        ?: document?.getString("imageUrl")
-                        }
-                    }
-
-                val messagesListener = db.collection("chats")
-                    .document(appointmentId)
-                    .collection("messages")
-                    .orderBy("timestamp", Query.Direction.ASCENDING)
-                    .addSnapshotListener { snapshot, failure ->
-                        loading = false
-
-                        if (failure != null) {
-                            chatError = failure.localizedMessage
-                                ?: "Could not load messages."
-                        } else {
-                            chatError = null
-                            messages = snapshot?.documents.orEmpty().map { doc ->
-                                val time = when (val value = doc.get("timestamp")) {
-                                    is Number -> value.toLong()
-                                    is Timestamp -> value.toDate().time
-                                    else -> null
-                                }
-
-                                ChatMessage(
-                                    id = doc.id,
-                                    senderId = doc.getString("senderId").orEmpty(),
-                                    text = doc.getString("text").orEmpty(),
-                                    timestamp = time,
-                                    type = doc.getString("type") ?: "text",
-                                    attachmentUrl = doc.getString("attachmentUrl"),
-                                    attachmentName = doc.getString("attachmentName")
-                                )
-                            }
-                        }
-                    }
-
-                onDispose {
-                    bookingListener.remove()
-                    messagesListener.remove()
-                }
-            }
-        }
-
-        ChatScreenContent(
-            providerName = providerName,
-            providerImageUrl = providerImageUrl,
-            currentUserPhotoUrl = user?.photoUrl?.toString(),
-            currentUserId = user?.uid,
-            messages = messages,
-            loading = loading,
-            error = chatError ?: bookingError,
-            onBack = onBack,
-            onHome = onHome,
-            onServices = onServices,
-            onProfile = onProfile,
-            modifier = modifier,
-            onSend = { text, attachment ->
-                val senderId = auth.currentUser?.uid
-                    ?: error("Please sign in to send messages.")
-
-                require(appointmentId.isNotBlank()) { "Appointment not found." }
-
-                val messageData = mapOf(
-                    "senderId" to senderId,
-                    "text" to text,
-                    "timestamp" to System.currentTimeMillis(),
-                    "type" to (attachment?.type ?: "text"),
-                    "attachmentUrl" to attachment?.url,
-                    "attachmentName" to attachment?.name
-                )
-
-                db.collection("chats")
-                    .document(appointmentId)
-                    .collection("messages")
-                    .add(messageData)
-                    .await()
-
-                Unit
-            }
-        )
-    }
+    )
 }
 
 @Composable
 private fun ChatScreenContent(
     providerName: String,
+    chatSubtitle: String,
     providerImageUrl: String?,
     currentUserPhotoUrl: String?,
     currentUserId: String?,
@@ -395,7 +277,7 @@ private fun ChatScreenContent(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "Chat with service provider",
+                    text = chatSubtitle,
                     color = ChatMuted,
                     fontSize = 12.sp
                 )
@@ -1100,6 +982,7 @@ private fun ChatScreenPreview() {
     MaterialTheme {
         ChatScreenContent(
             providerName = "Rose Studio",
+            chatSubtitle = "Chat with service provider",
             providerImageUrl = null,
             currentUserPhotoUrl = null,
             currentUserId = "customer",

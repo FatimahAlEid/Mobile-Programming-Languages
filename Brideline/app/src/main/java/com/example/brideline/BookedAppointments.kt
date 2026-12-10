@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,8 +36,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.brideline.ui.BridelineServicesBottomBar
 import com.example.brideline.ui.ServicesNavTab
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.MetadataChanges
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -63,15 +62,6 @@ private enum class AppointmentSubScreen {
     CHAT
 }
 
-private data class AppointmentRow(
-    val id: String,
-    val provider: String,
-    val category: String,
-    val time: Long,
-    val status: String,
-    val imageUrl: String
-)
-
 @Composable
 fun BookedAppointmentsScreen(
     weddingId: String,
@@ -80,7 +70,10 @@ fun BookedAppointmentsScreen(
     onHome: () -> Unit,
     onServices: () -> Unit,
     onProfile: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: BookedAppointmentsViewModel = remember(weddingId) {
+        BookedAppointmentsViewModel(weddingId)
+    }
 ) {
     var currentSubScreen by rememberSaveable(weddingId) {
         mutableStateOf(AppointmentSubScreen.LIST)
@@ -186,11 +179,25 @@ fun BookedAppointmentsScreen(
         }
 
         AppointmentSubScreen.LIST -> {
-            BookedAppointmentsList(
-                weddingId = weddingId,
+            val uiState by viewModel.uiState.collectAsState()
+            var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+            LaunchedEffect(Unit) {
+                while (true) {
+                    now = System.currentTimeMillis()
+                    delay(30.seconds)
+                }
+            }
+
+            BookedAppointmentsContent(
+                rows = uiState.rows,
                 past = past,
-                onPastChange = { past = it },
+                now = now,
+                loading = uiState.isLoading,
+                error = uiState.error,
                 listState = listState,
+                onPastChange = { past = it },
+                onRetry = viewModel::loadAppointments,
                 onBack = onBack,
                 onCalendar = onCalendar,
                 onAppointment = { id ->
@@ -207,110 +214,13 @@ fun BookedAppointmentsScreen(
 }
 
 @Composable
-private fun BookedAppointmentsList(
-    weddingId: String,
-    past: Boolean,
-    onPastChange: (Boolean) -> Unit,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    onBack: () -> Unit,
-    onCalendar: () -> Unit,
-    onAppointment: (String) -> Unit,
-    onHome: () -> Unit,
-    onServices: () -> Unit,
-    onProfile: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var rows by remember(weddingId) {
-        mutableStateOf(emptyList<AppointmentRow>())
-    }
-    var loading by remember(weddingId) { mutableStateOf(true) }
-    var error by remember(weddingId) { mutableStateOf<String?>(null) }
-    var attempt by remember(weddingId) { mutableIntStateOf(0) }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(30.seconds)
-        }
-    }
-
-    DisposableEffect(weddingId, attempt) {
-        loading = true
-        error = null
-
-        val listener = if (weddingId.isBlank()) {
-            loading = false
-            error = "Your wedding could not be identified."
-            null
-        } else {
-            FirebaseFirestore.getInstance()
-                .collection("bookings")
-                .whereEqualTo("weddingId", weddingId)
-                .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, failure ->
-                    if (failure != null) {
-                        loading = false
-                        error = failure.localizedMessage ?: "Could not load appointments."
-                    } else if (snapshot != null) {
-                        runCatching {
-                            snapshot.documents.map { doc ->
-                                val date = requireNotNull(doc.getTimestamp("scheduledDate")) {
-                                    "Booking ${doc.id} is missing scheduledDate."
-                                }
-
-                                AppointmentRow(
-                                    id = doc.id,
-                                    provider = doc.getString("providerName")
-                                        .orEmpty()
-                                        .ifBlank { "Service Provider" },
-                                    category = doc.getString("category").orEmpty(),
-                                    time = date.toDate().time,
-                                    status = doc.getString("status").orEmpty(),
-                                    imageUrl = doc.getString("imageUrl").orEmpty()
-                                )
-                            }
-                        }.onSuccess { bookings ->
-                            rows = bookings
-                            error = null
-                            loading = bookings.isEmpty() && snapshot.metadata.isFromCache
-                        }.onFailure { cause ->
-                            loading = false
-                            error = cause.localizedMessage ?: "Check the booking fields."
-                        }
-                    }
-                }
-        }
-
-        onDispose { listener?.remove() }
-    }
-
-    BookedAppointmentsContent(
-        rows = rows,
-        past = past,
-        now = now,
-        loading = loading,
-        error = error,
-        listState = listState,
-        onPastChange = onPastChange,
-        onRetry = { attempt++ },
-        onBack = onBack,
-        onCalendar = onCalendar,
-        onAppointment = onAppointment,
-        onHome = onHome,
-        onServices = onServices,
-        onProfile = onProfile,
-        modifier = modifier
-    )
-}
-
-@Composable
 private fun BookedAppointmentsContent(
     rows: List<AppointmentRow>,
     past: Boolean,
     now: Long,
     loading: Boolean,
     error: String?,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    listState: LazyListState,
     onPastChange: (Boolean) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
@@ -712,3 +622,4 @@ private fun BookedAppointmentsPreview() {
 private fun EmptyBookedAppointmentsPreview() {
     AppointmentsPreviewContent(empty = true)
 }
+
