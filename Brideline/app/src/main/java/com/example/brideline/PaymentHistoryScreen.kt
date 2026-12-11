@@ -63,20 +63,20 @@ import java.util.Date
 
 @Composable
 fun PaymentHistoryRoute(
-    onBack: () -> Unit,
-    onOpenReviews: (businessId: String) -> Unit,
+    onBackClick: () -> Unit,
+    onPaymentClick: (businessId: String) -> Unit,
     onTabSelected: (BridelineTab) -> Unit,
     viewModel: PaymentHistoryViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
     PaymentHistoryScreen(
         state = state,
-        onBack = onBack,
-        onRetry = viewModel::load,
+        onBackClick = onBackClick,
+        onRetryClick = viewModel::load,
         onQueryChange = viewModel::onQueryChange,
         onFilterChange = viewModel::onFilterChange,
-        onToggleSort = viewModel::onToggleSort,
-        onOpenReviews = onOpenReviews,
+        onSortClick = viewModel::onSortClick,
+        onPaymentClick = onPaymentClick,
         onTabSelected = onTabSelected,
     )
 }
@@ -84,26 +84,26 @@ fun PaymentHistoryRoute(
 @Composable
 fun PaymentHistoryScreen(
     state: PaymentHistoryUiState,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
+    onBackClick: () -> Unit,
+    onRetryClick: () -> Unit,
     onQueryChange: (String) -> Unit,
     onFilterChange: (PaymentFilter) -> Unit,
-    onToggleSort: () -> Unit,
-    onOpenReviews: (businessId: String) -> Unit,
+    onSortClick: () -> Unit,
+    onPaymentClick: (businessId: String) -> Unit,
     onTabSelected: (BridelineTab) -> Unit,
 ) {
     GroomTheme {
         Scaffold(
             containerColor = GroomCanvas,
-            topBar = { GroomTopBar(stringResource(R.string.history_title), onBack) },
+            topBar = { GroomTopBar(stringResource(R.string.history_title), onBackClick) },
             // The team's groom bottom bar; the Figma frame highlights no tab here.
             bottomBar = { BridelineBottomBar(selectedTab = BridelineTab.Home, onTabSelected = onTabSelected) },
         ) { innerPadding ->
             val contentModifier = Modifier.padding(innerPadding)
             when {
                 state.isLoading -> GroomLoading(contentModifier)
-                state.error != null -> GroomErrorState(GroomErrorMessage(state.error), onRetry, contentModifier)
-                else -> PaymentHistoryList(state, onQueryChange, onFilterChange, onToggleSort, onOpenReviews, contentModifier)
+                state.error != null -> GroomErrorState(GroomErrorMessage(state.error), onRetryClick, contentModifier)
+                else -> PaymentHistoryList(state, onQueryChange, onFilterChange, onSortClick, onPaymentClick, contentModifier)
             }
         }
     }
@@ -114,8 +114,8 @@ private fun PaymentHistoryList(
     state: PaymentHistoryUiState,
     onQueryChange: (String) -> Unit,
     onFilterChange: (PaymentFilter) -> Unit,
-    onToggleSort: () -> Unit,
-    onOpenReviews: (String) -> Unit,
+    onSortClick: () -> Unit,
+    onPaymentClick: (String) -> Unit,
     modifier: Modifier,
 ) {
     val shown = state.shown
@@ -147,7 +147,7 @@ private fun PaymentHistoryList(
                 )
                 SortControl(
                     stringResource(if (state.newestFirst) R.string.history_sort_newest else R.string.history_sort_oldest),
-                    onToggleSort,
+                    onSortClick,
                 )
             }
         }
@@ -160,7 +160,7 @@ private fun PaymentHistoryList(
                 )
             }
         } else {
-            items(shown, key = { it.id }) { payment -> PaymentCard(payment, onOpenReviews) }
+            items(shown, key = { it.id }) { payment -> PaymentCard(payment, onPaymentClick) }
         }
     }
 }
@@ -236,7 +236,7 @@ internal fun SortControl(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PaymentCard(payment: WeddingPayment, onOpenReviews: (String) -> Unit) {
+private fun PaymentCard(payment: WeddingPayment, onPaymentClick: (String) -> Unit) {
     // Figma: the provider (or payment title) on top, the service underneath.
     val heading = payment.providerName.ifBlank { payment.title }.ifBlank { stringResource(R.string.history_provider_fallback) }
     val subtitle = payment.category.ifBlank { payment.title }
@@ -255,7 +255,7 @@ private fun PaymentCard(payment: WeddingPayment, onOpenReviews: (String) -> Unit
                     Modifier.clickable(
                         onClickLabel = stringResource(R.string.history_open_reviews),
                         role = Role.Button,
-                    ) { onOpenReviews(payment.businessId) }
+                    ) { onPaymentClick(payment.businessId) }
                 } else Modifier
             ),
     ) {
@@ -342,8 +342,8 @@ private val previewPayments = listOf(
 @Composable
 private fun PaymentHistoryPreview(state: PaymentHistoryUiState) {
     PaymentHistoryScreen(
-        state, onBack = {}, onRetry = {}, onQueryChange = {}, onFilterChange = {},
-        onToggleSort = {}, onOpenReviews = {}, onTabSelected = {},
+        state, onBackClick = {}, onRetryClick = {}, onQueryChange = {}, onFilterChange = {},
+        onSortClick = {}, onPaymentClick = {}, onTabSelected = {},
     )
 }
 

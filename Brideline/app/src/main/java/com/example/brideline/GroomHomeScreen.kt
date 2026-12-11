@@ -55,19 +55,19 @@ import java.util.concurrent.TimeUnit
 
 @Composable
 fun GroomHomeRoute(
-    onPaymentHistory: () -> Unit,
-    onDueDates: () -> Unit,
-    onInvoices: () -> Unit,
+    onPaymentHistoryClick: () -> Unit,
+    onDueDatesClick: () -> Unit,
+    onInvoicesClick: () -> Unit,
     onTabSelected: (BridelineTab) -> Unit,
     viewModel: GroomHomeViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
     GroomHomeScreen(
         state = state,
-        onRetry = viewModel::load,
-        onPaymentHistory = onPaymentHistory,
-        onDueDates = onDueDates,
-        onInvoices = onInvoices,
+        onRetryClick = viewModel::load,
+        onPaymentHistoryClick = onPaymentHistoryClick,
+        onDueDatesClick = onDueDatesClick,
+        onInvoicesClick = onInvoicesClick,
         onTabSelected = onTabSelected,
     )
 }
@@ -75,10 +75,10 @@ fun GroomHomeRoute(
 @Composable
 fun GroomHomeScreen(
     state: GroomHomeUiState,
-    onRetry: () -> Unit,
-    onPaymentHistory: () -> Unit,
-    onDueDates: () -> Unit,
-    onInvoices: () -> Unit,
+    onRetryClick: () -> Unit,
+    onPaymentHistoryClick: () -> Unit,
+    onDueDatesClick: () -> Unit,
+    onInvoicesClick: () -> Unit,
     onTabSelected: (BridelineTab) -> Unit,
 ) {
     GroomTheme {
@@ -90,8 +90,8 @@ fun GroomHomeScreen(
             val contentModifier = Modifier.padding(innerPadding)
             when {
                 state.isLoading -> GroomLoading(contentModifier)
-                state.error != null -> GroomErrorState(GroomErrorMessage(state.error), onRetry, contentModifier)
-                else -> GroomHomeContent(state, onPaymentHistory, onDueDates, onInvoices, contentModifier)
+                state.error != null -> GroomErrorState(GroomErrorMessage(state.error), onRetryClick, contentModifier)
+                else -> GroomHomeContent(state, onPaymentHistoryClick, onDueDatesClick, onInvoicesClick, contentModifier)
             }
         }
     }
@@ -100,9 +100,9 @@ fun GroomHomeScreen(
 @Composable
 private fun GroomHomeContent(
     state: GroomHomeUiState,
-    onPaymentHistory: () -> Unit,
-    onDueDates: () -> Unit,
-    onInvoices: () -> Unit,
+    onPaymentHistoryClick: () -> Unit,
+    onDueDatesClick: () -> Unit,
+    onInvoicesClick: () -> Unit,
     modifier: Modifier,
 ) {
     Column(
@@ -132,12 +132,12 @@ private fun GroomHomeContent(
 
         SectionTitle(stringResource(R.string.groom_quick_access), Modifier.padding(top = 36.dp, bottom = 16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuickTile(R.drawable.ic_groom_due_dates, stringResource(R.string.groom_due_dates), onDueDates, Modifier.weight(1f))
+            QuickTile(R.drawable.ic_groom_due_dates, stringResource(R.string.groom_due_dates), onDueDatesClick, Modifier.weight(1f))
             QuickTile(
-                R.drawable.ic_groom_payment_history, stringResource(R.string.groom_payment_history), onPaymentHistory,
+                R.drawable.ic_groom_payment_history, stringResource(R.string.groom_payment_history), onPaymentHistoryClick,
                 Modifier.weight(1f), highlighted = true,
             )
-            QuickTile(R.drawable.ic_groom_invoices, stringResource(R.string.groom_invoices), onInvoices, Modifier.weight(1f))
+            QuickTile(R.drawable.ic_groom_invoices, stringResource(R.string.groom_invoices), onInvoicesClick, Modifier.weight(1f))
         }
 
         Row(
@@ -149,7 +149,7 @@ private fun GroomHomeContent(
                 stringResource(R.string.groom_see_all), 12.sp, GroomRoseText,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable(role = Role.Button, onClick = onPaymentHistory)
+                    .clickable(role = Role.Button, onClick = onPaymentHistoryClick)
                     .padding(horizontal = 6.dp, vertical = 4.dp),
             )
         }
@@ -299,7 +299,7 @@ private val previewState = GroomHomeUiState(
 
 @Composable
 private fun GroomHomePreview(state: GroomHomeUiState) {
-    GroomHomeScreen(state, onRetry = {}, onPaymentHistory = {}, onDueDates = {}, onInvoices = {}, onTabSelected = {})
+    GroomHomeScreen(state, onRetryClick = {}, onPaymentHistoryClick = {}, onDueDatesClick = {}, onInvoicesClick = {}, onTabSelected = {})
 }
 
 @Preview(showBackground = true, name = "Groom Home", widthDp = 402, heightDp = 874)

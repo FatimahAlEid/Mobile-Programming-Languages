@@ -89,5 +89,5 @@ class PaymentHistoryViewModel(
 
     fun onFilterChange(filter: PaymentFilter) = _uiState.update { it.copy(filter = filter) }
 
-    fun onToggleSort() = _uiState.update { it.copy(newestFirst = !it.newestFirst) }
+    fun onSortClick() = _uiState.update { it.copy(newestFirst = !it.newestFirst) }
 }

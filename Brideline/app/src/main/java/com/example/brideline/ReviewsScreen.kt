@@ -53,16 +53,16 @@ import java.util.Date
 @Composable
 fun ReviewsRoute(
     businessId: String,
-    onBack: () -> Unit,
+    onBackClick: () -> Unit,
     onTabSelected: (ServicesNavTab) -> Unit,
     viewModel: ReviewsViewModel = viewModel(key = "reviews_$businessId", factory = ReviewsViewModel.Factory(businessId)),
 ) {
     val state by viewModel.uiState.collectAsState()
     ReviewsScreen(
         state = state,
-        onBack = onBack,
-        onRetry = viewModel::load,
-        onToggleSort = viewModel::onToggleSort,
+        onBackClick = onBackClick,
+        onRetryClick = viewModel::load,
+        onSortClick = viewModel::onSortClick,
         onTabSelected = onTabSelected,
     )
 }
@@ -70,30 +70,30 @@ fun ReviewsRoute(
 @Composable
 fun ReviewsScreen(
     state: ReviewsUiState,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
-    onToggleSort: () -> Unit,
+    onBackClick: () -> Unit,
+    onRetryClick: () -> Unit,
+    onSortClick: () -> Unit,
     onTabSelected: (ServicesNavTab) -> Unit,
 ) {
     GroomTheme {
         Scaffold(
             containerColor = GroomCanvas,
-            topBar = { GroomTopBar(stringResource(R.string.reviews_title), onBack) },
+            topBar = { GroomTopBar(stringResource(R.string.reviews_title), onBackClick) },
             // The team's Home / Services / Profile bar, as in the Figma frame.
             bottomBar = { BridelineServicesBottomBar(selectedTab = ServicesNavTab.Services, onTabSelected = onTabSelected) },
         ) { innerPadding ->
             val contentModifier = Modifier.padding(innerPadding)
             when {
                 state.isLoading -> GroomLoading(contentModifier)
-                state.failed -> GroomErrorState(stringResource(R.string.reviews_error_failed), onRetry, contentModifier)
-                else -> ReviewsList(state, onToggleSort, contentModifier)
+                state.failed -> GroomErrorState(stringResource(R.string.reviews_error_failed), onRetryClick, contentModifier)
+                else -> ReviewsList(state, onSortClick, contentModifier)
             }
         }
     }
 }
 
 @Composable
-private fun ReviewsList(state: ReviewsUiState, onToggleSort: () -> Unit, modifier: Modifier) {
+private fun ReviewsList(state: ReviewsUiState, onSortClick: () -> Unit, modifier: Modifier) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
@@ -109,7 +109,7 @@ private fun ReviewsList(state: ReviewsUiState, onToggleSort: () -> Unit, modifie
                 )
                 SortControl(
                     stringResource(if (state.mostRecentFirst) R.string.reviews_sort_recent else R.string.reviews_sort_highest),
-                    onToggleSort,
+                    onSortClick,
                 )
             }
         }
@@ -231,7 +231,7 @@ private val previewState = ReviewsUiState(
 
 @Composable
 private fun ReviewsPreview(state: ReviewsUiState) {
-    ReviewsScreen(state, onBack = {}, onRetry = {}, onToggleSort = {}, onTabSelected = {})
+    ReviewsScreen(state, onBackClick = {}, onRetryClick = {}, onSortClick = {}, onTabSelected = {})
 }
 
 @Preview(showBackground = true, name = "Reviews", widthDp = 402, heightDp = 874)

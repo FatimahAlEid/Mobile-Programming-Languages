@@ -67,7 +67,7 @@ private fun GroomBudgetNavigation() {
     var showBudget by rememberSaveable { mutableStateOf(false) }
 
     if (!showBudget) {
-        GroomNavGraph(onOpenBudget = { showBudget = true })
+        GroomNavGraph(onNavigateBudget = { showBudget = true })
     } else {
         val returnHome: () -> Unit = { showBudget = false }
         BackHandler(onBack = returnHome)

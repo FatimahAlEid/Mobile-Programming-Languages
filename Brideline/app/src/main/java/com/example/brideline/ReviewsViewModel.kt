@@ -70,7 +70,7 @@ class ReviewsViewModel(
         }
     }
 
-    fun onToggleSort() = _uiState.update { it.copy(mostRecentFirst = !it.mostRecentFirst) }
+    fun onSortClick() = _uiState.update { it.copy(mostRecentFirst = !it.mostRecentFirst) }
 
     /** The business id comes from the navigation route, so the ViewModel needs a factory. */
     class Factory(private val businessId: String) : ViewModelProvider.Factory {

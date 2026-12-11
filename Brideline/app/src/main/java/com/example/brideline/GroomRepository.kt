@@ -79,8 +79,18 @@ class GroomRepository(
     suspend fun loadTotalBudget(weddingId: String, groomUid: String): Double {
         val wedding = db.collection("Wedding").document(weddingId).get().await()
         wedding.get("totalBudget").asAmountOrNull()?.let { return it }
-        return db.collection("Budget").document(groomUid).get().await()
-            .get("totalBudget").asAmountOrNull() ?: 0.0
+
+        // Same check as BudgetRepository: the signup budget must belong to this wedding.
+        val weddingCode = wedding.getString("weddingCode").orEmpty()
+        if (weddingCode.isBlank()) return 0.0
+        val budget = db.collection("Budget").document(groomUid).get().await()
+        if (!budget.exists() ||
+            budget.getString("groomId") != groomUid ||
+            budget.getString("weddingCode") != weddingCode
+        ) {
+            return 0.0
+        }
+        return budget.get("totalBudget").asAmountOrNull() ?: 0.0
     }
 
     suspend fun loadWeddingDate(weddingId: String): Date? =
