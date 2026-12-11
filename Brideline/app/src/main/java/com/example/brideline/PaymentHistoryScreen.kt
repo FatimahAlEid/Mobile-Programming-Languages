@@ -239,7 +239,7 @@ internal fun SortControl(label: String, onClick: () -> Unit) {
 private fun PaymentCard(payment: WeddingPayment, onPaymentClick: (String) -> Unit) {
     // Figma: the provider (or payment title) on top, the service underneath.
     val heading = payment.providerName.ifBlank { payment.title }.ifBlank { stringResource(R.string.history_provider_fallback) }
-    val subtitle = payment.category.ifBlank { payment.title }
+    val subtitle = payment.serviceName.ifBlank { payment.category }.ifBlank { payment.title }
     val badge = payment.badge()
     val canOpenReviews = payment.businessId.isNotBlank()
 

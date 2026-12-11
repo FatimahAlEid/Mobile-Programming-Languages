@@ -31,7 +31,8 @@ data class PaymentHistoryUiState(
                     q.isEmpty() ||
                         it.providerName.contains(q, ignoreCase = true) ||
                         it.title.contains(q, ignoreCase = true) ||
-                        it.category.contains(q, ignoreCase = true)
+                        it.category.contains(q, ignoreCase = true) ||
+                        it.serviceName.contains(q, ignoreCase = true)
                 }
             val (dated, undated) = matching.partition { it.displayDate != null }
             val sorted = if (newestFirst) dated.sortedByDescending { it.displayDate }

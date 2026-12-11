@@ -16,13 +16,14 @@ import java.util.Locale
  *   User/{uid}                fullName
  *   Wedding/{weddingId}       groomId, brideId, weddingDate, totalBudget
  *   Budget/{groomUid}         totalBudget (saved at groom sign-up)
- *   Booking                   weddingId, businessId, providerName?, category?, bookingStatus / status
+ *   Booking                   weddingId, businessId, serviceId, providerName?, category?, bookingStatus / status
  *   BusinessDetails/{id}      businessName, category
+ *   Service/{id}              serviceName
  *   Payment                   bookingId, title, amount, status, paidAt, dueDate, createdAt
  *   Rating                    businessId, stars, review, reviewDate, reviewerId
  */
 
-/** Payment.status: "paid", "pending", or "unpaid" / "upcoming". */
+/** Payment.status: "paid" or "verified", "pending", or "unpaid" / "upcoming". */
 enum class PaymentStatus { PAID, PENDING, UNPAID }
 
 /** One payment joined with its booking and the provider of that booking. */
@@ -38,6 +39,8 @@ data class WeddingPayment(
     val bookingCancelled: Boolean,
     val dueDate: Date?,
     val paidDate: Date?,
+    /** Service.serviceName of the booking (Team03_M3A_Database: Payment History). */
+    val serviceName: String = "",
 ) {
     /** Date shown in Payment History: when it was paid, otherwise when it is due. */
     val displayDate: Date? get() = paidDate ?: dueDate
@@ -108,6 +111,7 @@ class GroomRepository(
         if (bookings.isEmpty()) return emptyList()
 
         val businesses = loadBusinesses(bookings.values.mapNotNull { it.getString("businessId") })
+        val serviceNames = loadServiceNames(bookings.values.toList())
 
         val payments = mutableListOf<WeddingPayment>()
         // Firestore allows at most 30 values in one whereIn query.
@@ -120,7 +124,7 @@ class GroomRepository(
             for (doc in docs) {
                 val booking = bookings[doc.getString("bookingId")] ?: continue
                 val business = businesses[booking.getString("businessId").orEmpty()]
-                payments += doc.toPayment(booking, business)
+                payments += doc.toPayment(booking, business, serviceNames[booking.id].orEmpty())
             }
         }
         return payments
@@ -162,6 +166,32 @@ class GroomRepository(
         return result
     }
 
+    /**
+     * bookingId -> service name, read the same way as AppointmentDetailsViewModel:
+     * Booking.serviceName or Booking.service first, otherwise Service/{serviceId}.serviceName.
+     */
+    private suspend fun loadServiceNames(bookings: List<DocumentSnapshot>): Map<String, String> {
+        val result = mutableMapOf<String, String>()
+        val needLookup = mutableMapOf<String, String>() // bookingId -> serviceId
+        for (booking in bookings) {
+            val name = (booking.get("serviceName") as? String).orEmpty().trim()
+                .ifBlank { (booking.get("service") as? String).orEmpty().trim() }
+            if (name.isNotBlank()) {
+                result[booking.id] = name
+            } else {
+                val serviceId = (booking.get("serviceId") as? String).orEmpty().trim()
+                if (serviceId.isNotBlank()) needLookup[booking.id] = serviceId
+            }
+        }
+        val names = mutableMapOf<String, String>() // serviceId -> serviceName
+        for (chunk in needLookup.values.distinct().chunked(30)) {
+            db.collection("Service").whereIn(FieldPath.documentId(), chunk).get().await()
+                .documents.forEach { names[it.id] = (it.get("serviceName") as? String).orEmpty().trim() }
+        }
+        needLookup.forEach { (bookingId, serviceId) -> names[serviceId]?.let { result[bookingId] = it } }
+        return result
+    }
+
     /** uid -> fullName */
     private suspend fun loadUserNames(uids: Collection<String>): Map<String, String> {
         val result = mutableMapOf<String, String>()
@@ -172,7 +202,11 @@ class GroomRepository(
         return result
     }
 
-    private fun DocumentSnapshot.toPayment(booking: DocumentSnapshot, business: DocumentSnapshot?): WeddingPayment {
+    private fun DocumentSnapshot.toPayment(
+        booking: DocumentSnapshot,
+        business: DocumentSnapshot?,
+        serviceName: String,
+    ): WeddingPayment {
         val bookingStatus = booking.getString("bookingStatus").orEmpty()
             .ifBlank { booking.getString("status").orEmpty() }
         return WeddingPayment(
@@ -188,12 +222,13 @@ class GroomRepository(
             bookingCancelled = isCancelled(bookingStatus),
             dueDate = get("dueDate").asDate(),
             paidDate = get("paidAt").asDate(),
+            serviceName = serviceName,
         )
     }
 
     companion object {
         fun parseStatus(raw: String?): PaymentStatus = when (raw.orEmpty().trim().lowercase(Locale.ROOT)) {
-            "paid" -> PaymentStatus.PAID
+            "paid", "verified" -> PaymentStatus.PAID
             "pending" -> PaymentStatus.PENDING
             else -> PaymentStatus.UNPAID
         }

@@ -87,6 +87,7 @@ class GroomScreensLogicTest {
     @Test
     fun parseStatus_readsFirestoreText() {
         assertEquals(PaymentStatus.PAID, GroomRepository.parseStatus(" Paid "))
+        assertEquals(PaymentStatus.PAID, GroomRepository.parseStatus("verified"))
         assertEquals(PaymentStatus.PENDING, GroomRepository.parseStatus("pending"))
         assertEquals(PaymentStatus.UNPAID, GroomRepository.parseStatus(null))
         assertEquals(PaymentStatus.UNPAID, GroomRepository.parseStatus("overdue"))
