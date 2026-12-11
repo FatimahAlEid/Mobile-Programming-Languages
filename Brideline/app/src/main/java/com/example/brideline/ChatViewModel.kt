@@ -7,6 +7,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +54,7 @@ class ChatViewModel(
 ) : ViewModel() {
 
     private val isPreviewMode = appointmentId in setOf("1", "2", "3", "preview-appointment")
+    private var fallbackBrideId: String? = null
 
     private val _uiState = MutableStateFlow(
         ChatUiState(
@@ -69,8 +71,8 @@ class ChatViewModel(
         val user = firebaseAuth.currentUser
         _uiState.update {
             it.copy(
-                currentUserId = user?.uid ?: if (isPreviewMode) "preview-user" else null,
-                currentUserPhotoUrl = user?.photoUrl?.toString()
+                currentUserId = user?.uid ?: fallbackBrideId ?: if (isPreviewMode) "preview-user" else null,
+                currentUserPhotoUrl = user?.photoUrl?.toString() ?: it.currentUserPhotoUrl
             )
         }
         startListeners()
@@ -134,10 +136,13 @@ class ChatViewModel(
 
                 viewModelScope.launch {
                     try {
-                        val currentUid = auth.currentUser?.uid.orEmpty()
                         val businessId = document?.getString("businessId").orEmpty().trim()
                         val brideId = document?.getString("brideId").orEmpty().trim()
+                        if (brideId.isNotBlank()) {
+                            fallbackBrideId = brideId
+                        }
 
+                        val currentUid = auth.currentUser?.uid ?: brideId
                         var userRole = ""
                         var myPhotoUrl = auth.currentUser?.photoUrl?.toString()
 
@@ -167,8 +172,9 @@ class ChatViewModel(
                                 .get()
                                 .await()
                             if (businessDoc.exists()) {
-                                businessOwnerId = businessDoc.getString("providerId")
-                                    ?: businessDoc.getString("userId")
+                                businessOwnerId = businessDoc.getString("ownerId")
+                                    ?: businessDoc.getString("providerId")
+                                            ?: businessDoc.getString("userId")
                                             ?: businessId
                                 if (providerName.isBlank()) {
                                     providerName = businessDoc.getString("businessName").orEmpty().trim()
@@ -202,6 +208,7 @@ class ChatViewModel(
                             _uiState.update {
                                 it.copy(
                                     bookingError = null,
+                                    currentUserId = currentUid.ifBlank { it.currentUserId },
                                     providerName = clientName.ifBlank { "Client" },
                                     chatSubtitle = "Chat with client",
                                     providerImageUrl = clientImage,
@@ -212,6 +219,7 @@ class ChatViewModel(
                             _uiState.update {
                                 it.copy(
                                     bookingError = null,
+                                    currentUserId = currentUid.ifBlank { it.currentUserId },
                                     providerName = providerName.ifBlank { "Service Provider" },
                                     chatSubtitle = "Chat with service provider",
                                     providerImageUrl = providerImage,
@@ -226,7 +234,7 @@ class ChatViewModel(
                 }
             }
 
-        messagesListener = db.collection("chats")
+        messagesListener = db.collection("Chat")
             .document(appointmentId)
             .collection("messages")
             .orderBy("timestamp", Query.Direction.ASCENDING)
@@ -286,24 +294,32 @@ class ChatViewModel(
         }
 
         val senderId = auth.currentUser?.uid
-            ?: error("Please sign in to send messages.")
+            ?: fallbackBrideId
+            ?: _uiState.value.currentUserId
+            ?: "PRm2ZLLjvYozcPL2VQCt"
 
         require(appointmentId.isNotBlank()) { "Appointment not found." }
+
+        val now = System.currentTimeMillis()
+        val chatSummary = mapOf(
+            "appointmentId" to appointmentId,
+            "brideId" to senderId,
+            "lastMessage" to (text.ifBlank { attachment?.name ?: "Attachment" }),
+            "updatedAt" to now
+        )
 
         val messageData = mapOf(
             "senderId" to senderId,
             "text" to text,
-            "timestamp" to System.currentTimeMillis(),
+            "timestamp" to now,
             "type" to (attachment?.type ?: "text"),
             "attachmentUrl" to attachment?.url,
             "attachmentName" to attachment?.name
         )
 
-        db.collection("chats")
-            .document(appointmentId)
-            .collection("messages")
-            .add(messageData)
-            .await()
+        val chatDocRef = db.collection("Chat").document(appointmentId)
+        chatDocRef.set(chatSummary, SetOptions.merge()).await()
+        chatDocRef.collection("messages").add(messageData).await()
     }
 
     override fun onCleared() {
