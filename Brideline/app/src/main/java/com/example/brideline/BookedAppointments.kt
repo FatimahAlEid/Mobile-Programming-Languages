@@ -544,82 +544,43 @@ private fun ApptText(
     )
 }
 
-@Composable
-private fun AppointmentsPreviewContent(empty: Boolean) {
-    var past by rememberSaveable { mutableStateOf(false) }
-    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    var subScreen by rememberSaveable { mutableStateOf("LIST") }
-    var reviewProvider by rememberSaveable { mutableStateOf("Pearl Hall") }
-    val listState = rememberLazyListState()
-    val now = remember { System.currentTimeMillis() }
-    val day = 86_400_000L
-
-    val rows = remember(empty, now) {
-        if (empty) emptyList() else listOf(
-            AppointmentRow("1", "Rose Studio", "Photography", now + day, "Confirmed", ""),
-            AppointmentRow("2", "Bloom Events", "Flowers", now + 2 * day, "Pending", ""),
-            AppointmentRow("3", "Pearl Hall", "Venue", now - day, "Completed", "")
-        )
-    }
-
-    MaterialTheme {
-        when (subScreen) {
-            "CHAT" -> ChatScreen(
-                appointmentId = selectedId ?: "1",
-                onBack = { subScreen = "DETAILS" }
-            )
-            "REVIEW" -> LeaveReviewScreen(
-                weddingId = "preview-wedding",
-                appointmentId = selectedId ?: "3",
-                providerName = reviewProvider,
-                onBack = { subScreen = "DETAILS" },
-                onReviewSubmitted = { subScreen = "DETAILS" }
-            )
-            "DETAILS" -> AppointmentDetailsScreen(
-                weddingId = "preview-wedding",
-                appointmentId = selectedId ?: "1",
-                onBack = {
-                    selectedId = null
-                    subScreen = "LIST"
-                },
-                onMessageProvider = { subScreen = "CHAT" },
-                onLeaveReview = { _, name ->
-                    reviewProvider = name
-                    subScreen = "REVIEW"
-                }
-            )
-            else -> BookedAppointmentsContent(
-                rows = rows,
-                past = past,
-                now = now,
-                loading = false,
-                error = null,
-                listState = listState,
-                onPastChange = { past = it },
-                onRetry = {},
-                onBack = {},
-                onCalendar = {},
-                onAppointment = { id ->
-                    selectedId = id
-                    subScreen = "DETAILS"
-                },
-                onHome = {},
-                onServices = {},
-                onProfile = {}
-            )
-        }
-    }
-}
-
-@Preview(name = "With bookings", showBackground = true, widthDp = 402, heightDp = 874)
+@Preview(name = "Live Firebase - Um Hadi", showBackground = true, widthDp = 402, heightDp = 874)
 @Composable
 private fun BookedAppointmentsPreview() {
-    AppointmentsPreviewContent(empty = false)
+    MaterialTheme {
+        BookedAppointmentsScreen(
+            weddingId = "wedding_demo_02",
+            onBack = {},
+            onCalendar = {},
+            onHome = {},
+            onServices = {},
+            onProfile = {}
+        )
+    }
 }
 
 @Preview(name = "Empty bookings", showBackground = true, widthDp = 402, heightDp = 874)
 @Composable
 private fun EmptyBookedAppointmentsPreview() {
-    AppointmentsPreviewContent(empty = true)
-}
+    val listState = rememberLazyListState()
+    val now = remember { System.currentTimeMillis() }
 
+    MaterialTheme {
+        BookedAppointmentsContent(
+            rows = emptyList(),
+            past = false,
+            now = now,
+            loading = false,
+            error = null,
+            listState = listState,
+            onPastChange = {},
+            onRetry = {},
+            onBack = {},
+            onCalendar = {},
+            onAppointment = {},
+            onHome = {},
+            onServices = {},
+            onProfile = {}
+        )
+    }
+}
