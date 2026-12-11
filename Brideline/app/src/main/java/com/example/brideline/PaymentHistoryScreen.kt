@@ -1,7 +1,12 @@
 package com.example.brideline
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,245 +15,342 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.SimpleDateFormat
+import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.Calendar
 import java.util.Date
-import java.util.Locale
 
 /*
- * Brideline — Payment History (wireframe "payment_history", Milestone 2)
- * Reads (Milestone 3-A): Payment.amount / paidAt / status,
- * BusinessDetails.businessName and Service.serviceName for each booking.
- * Self-contained: colours, sample data and components are all in this file.
+ * Brideline — Payment History (Figma frame "Groom -Payment History")
+ * PaymentHistoryRoute owns the state through PaymentHistoryViewModel; PaymentHistoryScreen only draws it.
+ * Data: payments of every booking in the groom's wedding, with the provider name and category.
+ * Tapping a payment card opens the Reviews of that provider.
  */
 
-// ---------------- Colours (sampled from the Milestone 2 wireframes) ----------------
-private val Rose = Color(0xFFD2647D)
-private val PinkCard = Color(0xFFEDBEC6)
-private val PinkLight = Color(0xFFFADDE2)
-private val Canvas = Color(0xFFEDEEF3)
-private val Plum = Color(0xFF3E2A30)
-
-private val HistoryColors = lightColorScheme(
-    primary = Rose, onPrimary = Color.White, background = Canvas, onBackground = Plum,
-    surface = Color.White, onSurface = Plum, onSurfaceVariant = Color(0xFF7A6A6E),
-)
-
-// ---------------- Data ----------------
-private enum class HistoryPayStatus(val label: String, val text: Color, val bg: Color) {
-    PAID("Paid", Color(0xFF4C8A5B), Color(0xFFDCEBDF)),
-    PENDING("Pending", Color(0xFFB7791F), Color(0xFFF6E6CC)),
-    UNPAID("Unpaid", Color(0xFFC2506B), Color(0xFFF5D3DA)),
-}
-
-private data class HistoryPayment(
-    val id: String,
-    val title: String,      // BusinessDetails.businessName
-    val subtitle: String,   // Service.serviceName / category
-    val date: Date,         // Payment.paidAt
-    val amount: Double,     // Payment.amount
-    val status: HistoryPayStatus,
-)
-
-private fun historyDate(y: Int, m: Int, d: Int): Date = Calendar.getInstance().apply { set(y, m - 1, d, 18, 0, 0) }.time
-
-private val sampleHistory = listOf(
-    HistoryPayment("p1", "Venue Deposit", "Wedding Venue", historyDate(2026, 10, 5), 13000.0, HistoryPayStatus.PAID),
-    HistoryPayment("p2", "Lulu Al-Otaibi", "Makeup Artist", historyDate(2026, 9, 20), 300.0, HistoryPayStatus.PAID),
-    HistoryPayment("p3", "Rose Land", "Bridal Flowers", historyDate(2026, 9, 15), 200.0, HistoryPayStatus.UNPAID),
-    HistoryPayment("p4", "Glam by Sara", "Hair Stylist", historyDate(2026, 8, 30), 450.0, HistoryPayStatus.PENDING),
-)
-
-// ---------------- Screen ----------------
-/**
- * Payment History.
- * @param onBack go back to Groom Home
- */
 @Composable
-fun PaymentHistoryScreen(onBack: () -> Unit = {}) {
-    MaterialTheme(colorScheme = HistoryColors) {
-        PaymentHistoryBody(sampleHistory, onBack)
-    }
-}
-
-@Composable
-private fun PaymentHistoryBody(payments: List<HistoryPayment>, onBack: () -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf<HistoryPayStatus?>(null) } // null = All
-    var newestFirst by rememberSaveable { mutableStateOf(true) }
-
-    val shown = payments
-        .filter { filter == null || it.status == filter }
-        .filter { query.isBlank() || it.title.contains(query, true) || it.subtitle.contains(query, true) }
-        .let { if (newestFirst) it.sortedByDescending { p -> p.date } else it.sortedBy { p -> p.date } }
-
-    Scaffold(
-        containerColor = Canvas,
-        topBar = {
-            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) { Text("←", fontSize = 22.sp, color = Plum) }
-                Text("Payment History", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Plum)
-            }
-        },
-        bottomBar = { HistoryBottomBar() },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item {
-                Row(
-                    Modifier.fillMaxWidth().background(PinkCard, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("🔍", fontSize = 14.sp)
-                    Spacer(Modifier.width(10.dp))
-                    Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) Text("Search payment history...", color = Plum.copy(alpha = 0.7f))
-                        BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = Plum, fontSize = 16.sp), modifier = Modifier.fillMaxWidth())
-                    }
-                    Box(Modifier.size(30.dp).clip(CircleShape).background(PinkLight), contentAlignment = Alignment.Center) {
-                        Text("☰", color = Rose, fontSize = 14.sp)
-                    }
-                }
-            }
-            item {
-                Text("Filter by status", color = Plum, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.size(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HistoryChip("All", filter == null) { filter = null }
-                    HistoryPayStatus.entries.forEach { s -> HistoryChip(s.label, filter == s) { filter = s } }
-                }
-            }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Payment History", color = Plum, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text(
-                        "Sort by: ${if (newestFirst) "Newest" else "Oldest"} ▾", color = Plum, style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.clickable { newestFirst = !newestFirst },
-                    )
-                }
-            }
-            if (shown.isEmpty()) {
-                item {
-                    Text(
-                        if (payments.isEmpty()) "No payments yet" else "No matching payments",
-                        Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                    )
-                }
-            } else {
-                items(shown, key = { it.id }) { HistoryCard(it) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HistoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (selected) Color.White else Plum,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) Rose else PinkLight.copy(alpha = 0.6f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+fun PaymentHistoryRoute(
+    onBack: () -> Unit,
+    onOpenReviews: (businessId: String) -> Unit,
+    onTabSelected: (BridelineTab) -> Unit,
+    viewModel: PaymentHistoryViewModel = viewModel(),
+) {
+    val state by viewModel.uiState.collectAsState()
+    PaymentHistoryScreen(
+        state = state,
+        onBack = onBack,
+        onRetry = viewModel::load,
+        onQueryChange = viewModel::onQueryChange,
+        onFilterChange = viewModel::onFilterChange,
+        onToggleSort = viewModel::onToggleSort,
+        onOpenReviews = onOpenReviews,
+        onTabSelected = onTabSelected,
     )
 }
 
 @Composable
-private fun HistoryCard(p: HistoryPayment) {
-    Column(
-        Modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(12.dp))
-            .background(Color.White, RoundedCornerShape(12.dp)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(p.title, color = Plum, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(p.subtitle, color = Plum, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            }
-            Surface(color = p.status.bg, contentColor = p.status.text, shape = RoundedCornerShape(50)) {
-                Text("• ${p.status.label}", Modifier.padding(horizontal = 10.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium)
+fun PaymentHistoryScreen(
+    state: PaymentHistoryUiState,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onFilterChange: (PaymentFilter) -> Unit,
+    onToggleSort: () -> Unit,
+    onOpenReviews: (businessId: String) -> Unit,
+    onTabSelected: (BridelineTab) -> Unit,
+) {
+    GroomTheme {
+        Scaffold(
+            containerColor = GroomCanvas,
+            topBar = { GroomTopBar(stringResource(R.string.history_title), onBack) },
+            // The team's groom bottom bar; the Figma frame highlights no tab here.
+            bottomBar = { BridelineBottomBar(selectedTab = BridelineTab.Home, onTabSelected = onTabSelected) },
+        ) { innerPadding ->
+            val contentModifier = Modifier.padding(innerPadding)
+            when {
+                state.isLoading -> GroomLoading(contentModifier)
+                state.error != null -> GroomErrorState(GroomErrorMessage(state.error), onRetry, contentModifier)
+                else -> PaymentHistoryList(state, onQueryChange, onFilterChange, onToggleSort, onOpenReviews, contentModifier)
             }
         }
-        HistoryInfoRow("📅", "Date: ${SimpleDateFormat("dd MMM yyyy", Locale.US).format(p.date)}")
-        HistoryInfoRow("💳", "Amount: ${String.format(Locale.US, "SAR %,.0f", p.amount)}")
     }
 }
 
 @Composable
-private fun HistoryInfoRow(icon: String, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(26.dp).clip(CircleShape).background(PinkCard), contentAlignment = Alignment.Center) { Text(icon, fontSize = 12.sp) }
-        Spacer(Modifier.width(10.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Plum)
-    }
-}
-
-/** Groom bottom bar: Home, Budget (selected), Profile. */
-@Composable
-private fun HistoryBottomBar() {
-    Column(Modifier.fillMaxWidth().background(Canvas)) {
-        HorizontalDivider(color = PinkCard)
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
-            listOf("⌂" to "Home", "▤" to "Budget", "👤" to "Profile").forEachIndexed { i, (icon, label) ->
-                Column(
-                    Modifier.size(64.dp).clip(CircleShape).background(if (i == 1) PinkCard else Color.Transparent),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(icon, fontSize = 20.sp, color = Plum)
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = Plum)
+private fun PaymentHistoryList(
+    state: PaymentHistoryUiState,
+    onQueryChange: (String) -> Unit,
+    onFilterChange: (PaymentFilter) -> Unit,
+    onToggleSort: () -> Unit,
+    onOpenReviews: (String) -> Unit,
+    modifier: Modifier,
+) {
+    val shown = state.shown
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        item { SearchField(state.query, onQueryChange) }
+        item {
+            Text(
+                stringResource(R.string.history_filter_label),
+                style = TextStyle(color = GroomPlum, fontSize = 13.sp, lineHeight = 17.sp),
+            )
+        }
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PaymentFilter.entries.forEach { filter ->
+                    FilterChip(stringResource(filter.labelRes()), state.filter == filter) { onFilterChange(filter) }
                 }
             }
         }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.history_title),
+                    style = TextStyle(fontFamily = GroomFont, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 20.sp, color = GroomPlum),
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                SortControl(
+                    stringResource(if (state.newestFirst) R.string.history_sort_newest else R.string.history_sort_oldest),
+                    onToggleSort,
+                )
+            }
+        }
+        if (shown.isEmpty()) {
+            item {
+                Text(
+                    stringResource(if (state.payments.isEmpty()) R.string.history_empty else R.string.history_no_match),
+                    Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    color = GroomGrey, textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            items(shown, key = { it.id }) { payment -> PaymentCard(payment, onOpenReviews) }
+        }
     }
 }
 
-// ---------------- Previews ----------------
-@Preview(showBackground = true, name = "Payment History", heightDp = 800)
 @Composable
-private fun PaymentHistoryScreenPreview() {
-    PaymentHistoryScreen()
+private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
+    val hint = stringResource(R.string.history_search_hint)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(GroomPinkCard, RoundedCornerShape(12.dp))
+            .border(1.dp, GroomChipBorder, RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Image(painterResource(R.drawable.ic_groom_search), contentDescription = null, modifier = Modifier.size(18.dp))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(hint, style = TextStyle(color = GroomPlum, fontSize = 14.sp), modifier = Modifier.clearAndSetSemantics { })
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(color = GroomPlum, fontSize = 14.sp),
+                cursorBrush = SolidColor(GroomRose),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint },
+            )
+        }
+        // The filter button from the design; the status chips below do the filtering.
+        Image(painterResource(R.drawable.ic_groom_filter), contentDescription = null, modifier = Modifier.size(32.dp))
+    }
 }
 
-@Preview(showBackground = true, name = "Payment History – empty", heightDp = 800)
 @Composable
-private fun PaymentHistoryScreenEmptyPreview() {
-    MaterialTheme(colorScheme = HistoryColors) { PaymentHistoryBody(emptyList(), onBack = {}) }
+private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) GroomRose else GroomChipBg)
+            .border(1.dp, if (selected) GroomRose else GroomChipBorder, RoundedCornerShape(20.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 13.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = if (selected) {
+                TextStyle(fontFamily = GroomFont, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = Color.White)
+            } else {
+                TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, color = GroomChipText)
+            },
+        )
+    }
 }
+
+@Composable
+internal fun SortControl(label: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(label, style = TextStyle(color = GroomGrey, fontSize = 11.sp))
+        Image(painterResource(R.drawable.ic_groom_chevron_down), contentDescription = null, modifier = Modifier.size(12.dp))
+    }
+}
+
+@Composable
+private fun PaymentCard(payment: WeddingPayment, onOpenReviews: (String) -> Unit) {
+    // Figma: the provider (or payment title) on top, the service underneath.
+    val heading = payment.providerName.ifBlank { payment.title }.ifBlank { stringResource(R.string.history_provider_fallback) }
+    val subtitle = payment.category.ifBlank { payment.title }
+    val badge = payment.badge()
+    val canOpenReviews = payment.businessId.isNotBlank()
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Color.White),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .then(
+                if (canOpenReviews) {
+                    Modifier.clickable(
+                        onClickLabel = stringResource(R.string.history_open_reviews),
+                        role = Role.Button,
+                    ) { onOpenReviews(payment.businessId) }
+                } else Modifier
+            ),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        heading,
+                        style = TextStyle(fontFamily = GroomFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 20.sp, color = GroomPlum),
+                    )
+                    if (subtitle.isNotBlank()) {
+                        Text(subtitle, style = TextStyle(fontFamily = GroomFont, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = GroomPlum))
+                    }
+                }
+                StatusBadge(badge)
+            }
+            val date = payment.displayDate
+            InfoRow(
+                R.drawable.ic_groom_calendar,
+                if (date == null) stringResource(R.string.history_no_date) else stringResource(R.string.history_date, groomDatePadded(date)),
+            )
+            InfoRow(R.drawable.ic_groom_credit_card, stringResource(R.string.history_amount, groomAmount(payment.amount)))
+        }
+    }
+}
+
+/** Badge colours from the Figma frame (Paid, Unpaid) and the style guide's warning colour (Pending). */
+private data class Badge(val labelRes: Int, val text: Color, val background: Color, @DrawableRes val dot: Int?)
+
+private fun WeddingPayment.badge(): Badge = when {
+    bookingCancelled -> Badge(R.string.history_status_canceled, Color(0xFF8F3448), Color(0xFFF8E2E7), R.drawable.ic_groom_dot_unpaid)
+    status == PaymentStatus.PAID -> Badge(R.string.history_status_paid, Color(0xFF4A7056), Color(0xFFEAF3EC), R.drawable.ic_groom_dot_paid)
+    status == PaymentStatus.PENDING -> Badge(R.string.history_status_pending, Color(0xFF8A6A2F), Color(0xFFF7EFE0), null)
+    else -> Badge(R.string.history_status_unpaid, Color(0xFF8F3448), Color(0xFFF3C1CB), R.drawable.ic_groom_dot_unpaid)
+}
+
+@Composable
+private fun StatusBadge(badge: Badge) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(100.dp))
+            .background(badge.background)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (badge.dot != null) {
+            Image(painterResource(badge.dot), contentDescription = null, modifier = Modifier.size(4.dp))
+        } else {
+            Box(Modifier.size(4.dp).clip(CircleShape).background(badge.text))
+        }
+        Text(stringResource(badge.labelRes), style = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, color = badge.text))
+    }
+}
+
+@Composable
+private fun InfoRow(@DrawableRes icon: Int, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).background(GroomPinkCard),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(14.dp))
+        }
+        Text(text, style = TextStyle(fontFamily = GroomFont, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = GroomPlum))
+    }
+}
+
+private fun PaymentFilter.labelRes(): Int = when (this) {
+    PaymentFilter.ALL -> R.string.history_filter_all
+    PaymentFilter.COMPLETED -> R.string.history_filter_completed
+    PaymentFilter.CANCELED -> R.string.history_filter_canceled
+}
+
+// ---------------- Previews (sample data only, never used by the app) ----------------
+private fun previewDate(y: Int, m: Int, d: Int): Date = Calendar.getInstance().apply { set(y, m - 1, d, 18, 0, 0) }.time
+
+private val previewPayments = listOf(
+    WeddingPayment("p1", "b1", "Venue Deposit", "Wedding Venue", "", 13000.0, PaymentStatus.PAID, false, null, previewDate(2026, 10, 5)),
+    WeddingPayment("p2", "b2", "Lulu Al-Otaibi", "Makeup Artist", "", 300.0, PaymentStatus.PAID, false, null, previewDate(2026, 9, 20)),
+    WeddingPayment("p3", "b3", "Rose Land", "Bridal Flowers", "", 200.0, PaymentStatus.UNPAID, false, previewDate(2026, 9, 15), null),
+)
+
+@Composable
+private fun PaymentHistoryPreview(state: PaymentHistoryUiState) {
+    PaymentHistoryScreen(
+        state, onBack = {}, onRetry = {}, onQueryChange = {}, onFilterChange = {},
+        onToggleSort = {}, onOpenReviews = {}, onTabSelected = {},
+    )
+}
+
+@Preview(showBackground = true, name = "Payment History", widthDp = 402, heightDp = 874)
+@Composable
+private fun PaymentHistoryScreenPreview() = PaymentHistoryPreview(PaymentHistoryUiState(isLoading = false, payments = previewPayments))
+
+@Preview(showBackground = true, name = "Payment History – empty", widthDp = 402, heightDp = 874)
+@Composable
+private fun PaymentHistoryEmptyPreview() = PaymentHistoryPreview(PaymentHistoryUiState(isLoading = false))
