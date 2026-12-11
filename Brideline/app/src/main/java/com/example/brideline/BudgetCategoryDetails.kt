@@ -136,7 +136,7 @@ private fun <T> observeDetails(
             if (failure != null) {
                 result = DetailsResult(
                     loading = false,
-                    error = failure.localizedMessage ?: "Could not load booking details."
+                    error = ErrorHandler.getMessage(failure, "Could not load booking details.")
                 )
             } else if (snapshot != null) {
                 result = try {
@@ -147,7 +147,7 @@ private fun <T> observeDetails(
                 } catch (error: RuntimeException) {
                     DetailsResult(
                         loading = false,
-                        error = error.localizedMessage ?: "Check the document fields."
+                        error = ErrorHandler.getMessage(error, "Check the document fields.")
                     )
                 }
             }
@@ -187,7 +187,7 @@ private fun observeBusinesses(
                 completed.add(id)
                 when {
                     error != null -> {
-                        failures[id] = error.localizedMessage ?: "Could not load service provider."
+                        failures[id] = ErrorHandler.getMessage(error, "Could not load service provider.")
                         documents.remove(id)
                     }
                     snapshot == null || !snapshot.exists() -> {
@@ -404,14 +404,12 @@ fun BudgetCategoryDetailsScreen(
                                                             }
                                                             context.startActivity(intent)
                                                         } catch (error: Exception) {
-                                                            invoiceError = error.localizedMessage
-                                                                ?: "No app available to open the file."
+                                                            invoiceError = ErrorHandler.getMessage(error, "No app available to open the file.")
                                                         }
                                                     },
                                                     onError = { error ->
                                                         openingInvoice = false
-                                                        invoiceError = error.localizedMessage
-                                                            ?: "Could not open payment proof."
+                                                        invoiceError = ErrorHandler.getMessage(error, "Could not open payment proof.")
                                                     }
                                                 )
                                             }
@@ -428,6 +426,10 @@ fun BudgetCategoryDetailsScreen(
 
     if (openingInvoice) {
         AlertDialog(
+            containerColor = Color.White,
+            titleContentColor = Color(0xFF30272A),
+            textContentColor = Color(0xFF71676B),
+            shape = RoundedCornerShape(16.dp),
             onDismissRequest = {},
             title = { Text("Opening payment proof") },
             text = { CircularProgressIndicator(color = detailsRose) },
@@ -437,11 +439,15 @@ fun BudgetCategoryDetailsScreen(
 
     invoiceError?.let { message ->
         AlertDialog(
+            containerColor = Color.White,
+            titleContentColor = Color(0xFF30272A),
+            textContentColor = Color(0xFF71676B),
+            shape = RoundedCornerShape(16.dp),
             onDismissRequest = { invoiceError = null },
             title = { Text("Unable to open payment proof") },
             text = { Text(message) },
             confirmButton = {
-                TextButton(onClick = { invoiceError = null }) { Text("OK") }
+                TextButton(onClick = { invoiceError = null }) { Text("OK", color = detailsRose) }
             }
         )
     }

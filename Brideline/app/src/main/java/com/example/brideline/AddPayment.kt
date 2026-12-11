@@ -87,7 +87,7 @@ fun AddPaymentScreen(
             loadError = null
         }, { error ->
             loading = false
-            loadError = error.message ?: "Unable to load payments"
+            loadError = ErrorHandler.getMessage(error, "Unable to load payments. Please try again.")
         })
         onDispose { listener?.remove() }
     }
@@ -138,7 +138,12 @@ fun AddPaymentScreen(
             (sampleMode || livePayments.firstOrNull { it.id == selectedId }?.amount?.let { expected -> paidAmount?.compareTo(java.math.BigDecimal.valueOf(expected)) == 0 } == true)
 
     if (saving) {
-        AlertDialog(onDismissRequest = {}, title = { Text("Saving Payment") },
+        AlertDialog(
+            containerColor = Color.White,
+            titleContentColor = Color(0xFF30272A),
+            textContentColor = Color(0xFF71676B),
+            shape = RoundedCornerShape(16.dp),
+            onDismissRequest = {}, title = { Text("Saving Payment") },
             text = { CircularProgressIndicator(color = paymentRose) }, confirmButton = {})
     }
 
@@ -345,7 +350,7 @@ fun AddPaymentScreen(
                                     },
                                     onError = { error ->
                                         saving = false
-                                        feedback = error.message ?: "Unable to save payment"
+                                        feedback = ErrorHandler.getMessage(error, "Unable to save payment. Please try again.")
                                     })
                             }
                         }

@@ -190,7 +190,7 @@ fun BudgetOverviewRoute(
             },
             onError = { error ->
                 weddingError =
-                    error.message ?: "Unable to load wedding budget"
+                    ErrorHandler.getMessage(error, "Unable to load wedding budget. Please try again.")
             }
         )
 
@@ -203,7 +203,7 @@ fun BudgetOverviewRoute(
             },
             onError = { error ->
                 categoriesError =
-                    error.message ?: "Unable to load categories"
+                    ErrorHandler.getMessage(error, "Unable to load categories. Please try again.")
             }
         )
 
@@ -318,7 +318,7 @@ fun BudgetOverviewRoute(
                         },
                         onError = { error ->
                             saving = false
-                            saveError = error.message ?: "Unable to save budget"
+                            saveError = ErrorHandler.getMessage(error, "Unable to save budget. Please try again.")
                         }
                     )
                 }
@@ -328,6 +328,10 @@ fun BudgetOverviewRoute(
         )
         if (saving) {
             AlertDialog(
+                containerColor = Color.White,
+                titleContentColor = Color(0xFF30272A),
+                textContentColor = Color(0xFF71676B),
+                shape = RoundedCornerShape(16.dp),
                 onDismissRequest = {},
                 title = { Text("Saving Changes") },
                 text = { CircularProgressIndicator(color = BudgetRose) },
@@ -336,11 +340,15 @@ fun BudgetOverviewRoute(
         }
         saveError?.let { message ->
             AlertDialog(
+                containerColor = Color.White,
+                titleContentColor = Color(0xFF30272A),
+                textContentColor = Color(0xFF71676B),
+                shape = RoundedCornerShape(16.dp),
                 onDismissRequest = { saveError = null },
                 title = { Text("Unable to Save") },
                 text = { Text(message) },
                 confirmButton = {
-                    TextButton(onClick = { saveError = null }) { Text("OK") }
+                    TextButton(onClick = { saveError = null }) { Text("OK", color = BudgetRose) }
                 }
             )
         }
