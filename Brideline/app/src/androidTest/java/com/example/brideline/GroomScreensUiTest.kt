@@ -66,6 +66,7 @@ class GroomScreensUiTest {
         var paymentHistory = 0
         var dueDates = 0
         var invoices = 0
+        var budget = 0
         var tab: BridelineTab? = null
         composeRule.setContent {
             GroomHomeScreen(
@@ -75,15 +76,21 @@ class GroomScreensUiTest {
                 onDueDatesClick = { dueDates++ },
                 onInvoicesClick = { invoices++ },
                 onTabSelected = { tab = it },
+                onBudgetClick = { budget++ },
             )
         }
         composeRule.onNodeWithText(text(R.string.groom_payment_history)).performClick()
         composeRule.onNodeWithText(text(R.string.groom_see_all)).performClick()
         composeRule.onNodeWithText(text(R.string.groom_due_dates)).performClick()
         composeRule.onNodeWithText(text(R.string.groom_invoices)).performClick()
+        composeRule.onNodeWithText(text(R.string.groom_total_paid)).performClick()
+        composeRule.onNodeWithText(text(R.string.groom_remaining)).performClick()
+        composeRule.onNodeWithText("Venue Deposit").performClick()
         composeRule.onNodeWithText(BridelineTab.Budget.label).performClick()
 
-        assertEquals(2, paymentHistory)
+        // Payment History tile + See all + Total paid + the upcoming card
+        assertEquals(4, paymentHistory)
+        assertEquals(1, budget)
         assertEquals(1, dueDates)
         assertEquals(1, invoices)
         assertEquals(BridelineTab.Budget, tab)
@@ -124,6 +131,9 @@ class GroomScreensUiTest {
                 onSortClick = { state = state.copy(newestFirst = !state.newestFirst) },
                 onPaymentClick = onPaymentClick,
                 onTabSelected = {},
+                onFilterIconClick = { state = state.copy(showFilterSheet = true) },
+                onFilterSheetDismiss = { state = state.copy(showFilterSheet = false) },
+                onSortChange = { state = state.copy(newestFirst = it) },
             )
         }
     }
@@ -165,6 +175,20 @@ class GroomScreensUiTest {
         composeRule.onNodeWithText("Venue Deposit").assertDoesNotExist()
 
         composeRule.onNodeWithText(text(R.string.history_sort_newest)).performClick()
+        composeRule.onNodeWithText(text(R.string.history_sort_oldest)).assertIsDisplayed()
+    }
+
+    @Test
+    fun paymentHistory_filterIconOpensSheet() {
+        setPaymentHistory()
+
+        composeRule.onNodeWithContentDescription(text(R.string.history_filter_open)).performClick()
+        composeRule.onNodeWithText(text(R.string.history_filter_sheet_title)).assertIsDisplayed()
+
+        composeRule.onNodeWithText(text(R.string.history_sort_oldest_option)).performClick()
+        composeRule.onNodeWithText(text(R.string.history_filter_done)).performClick()
+
+        composeRule.onNodeWithText(text(R.string.history_filter_sheet_title)).assertDoesNotExist()
         composeRule.onNodeWithText(text(R.string.history_sort_oldest)).assertIsDisplayed()
     }
 

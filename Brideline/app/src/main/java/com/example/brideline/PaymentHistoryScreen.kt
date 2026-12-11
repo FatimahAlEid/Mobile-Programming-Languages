@@ -23,9 +23,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -78,6 +85,9 @@ fun PaymentHistoryRoute(
         onSortClick = viewModel::onSortClick,
         onPaymentClick = onPaymentClick,
         onTabSelected = onTabSelected,
+        onFilterIconClick = viewModel::onFilterIconClick,
+        onFilterSheetDismiss = viewModel::onFilterSheetDismiss,
+        onSortChange = viewModel::onSortChange,
     )
 }
 
@@ -91,6 +101,9 @@ fun PaymentHistoryScreen(
     onSortClick: () -> Unit,
     onPaymentClick: (businessId: String) -> Unit,
     onTabSelected: (BridelineTab) -> Unit,
+    onFilterIconClick: () -> Unit = {},
+    onFilterSheetDismiss: () -> Unit = {},
+    onSortChange: (newestFirst: Boolean) -> Unit = {},
 ) {
     GroomTheme {
         Scaffold(
@@ -103,8 +116,17 @@ fun PaymentHistoryScreen(
             when {
                 state.isLoading -> GroomLoading(contentModifier)
                 state.error != null -> GroomErrorState(GroomErrorMessage(state.error), onRetryClick, contentModifier)
-                else -> PaymentHistoryList(state, onQueryChange, onFilterChange, onSortClick, onPaymentClick, contentModifier)
+                else -> PaymentHistoryList(state, onQueryChange, onFilterChange, onSortClick, onPaymentClick, onFilterIconClick, contentModifier)
             }
+        }
+        if (state.showFilterSheet) {
+            FilterSortSheet(
+                filter = state.filter,
+                newestFirst = state.newestFirst,
+                onFilterChange = onFilterChange,
+                onSortChange = onSortChange,
+                onDismiss = onFilterSheetDismiss,
+            )
         }
     }
 }
@@ -116,6 +138,7 @@ private fun PaymentHistoryList(
     onFilterChange: (PaymentFilter) -> Unit,
     onSortClick: () -> Unit,
     onPaymentClick: (String) -> Unit,
+    onFilterIconClick: () -> Unit,
     modifier: Modifier,
 ) {
     val shown = state.shown
@@ -124,7 +147,7 @@ private fun PaymentHistoryList(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        item { SearchField(state.query, onQueryChange) }
+        item { SearchField(state.query, onQueryChange, onFilterIconClick) }
         item {
             Text(
                 stringResource(R.string.history_filter_label),
@@ -166,7 +189,7 @@ private fun PaymentHistoryList(
 }
 
 @Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
+private fun SearchField(query: String, onQueryChange: (String) -> Unit, onFilterIconClick: () -> Unit) {
     val hint = stringResource(R.string.history_search_hint)
     Row(
         Modifier
@@ -192,8 +215,79 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint },
             )
         }
-        // The filter button from the design; the status chips below do the filtering.
-        Image(painterResource(R.drawable.ic_groom_filter), contentDescription = null, modifier = Modifier.size(32.dp))
+        // Filter button from the design: opens the "Filter & sort" sheet.
+        Image(
+            painter = painterResource(R.drawable.ic_groom_filter),
+            contentDescription = stringResource(R.string.history_filter_open),
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button, onClick = onFilterIconClick),
+        )
+    }
+}
+
+/** Bottom sheet opened by the filter icon: status and sort, the same choices as the chips and sort control. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterSortSheet(
+    filter: PaymentFilter,
+    newestFirst: Boolean,
+    onFilterChange: (PaymentFilter) -> Unit,
+    onSortChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = GroomCanvas) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val headingStyle = TextStyle(fontFamily = GroomFont, fontWeight = FontWeight.SemiBold, color = GroomPlum)
+            Text(
+                stringResource(R.string.history_filter_sheet_title),
+                style = headingStyle.copy(fontSize = 21.sp),
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(stringResource(R.string.history_filter_label), style = headingStyle.copy(fontSize = 16.sp))
+            Column(Modifier.selectableGroup()) {
+                PaymentFilter.entries.forEach { option ->
+                    SheetOption(stringResource(option.labelRes()), selected = filter == option) { onFilterChange(option) }
+                }
+            }
+            Text(stringResource(R.string.history_sort_label), style = headingStyle.copy(fontSize = 16.sp))
+            Column(Modifier.selectableGroup()) {
+                SheetOption(stringResource(R.string.history_sort_newest_option), selected = newestFirst) { onSortChange(true) }
+                SheetOption(stringResource(R.string.history_sort_oldest_option), selected = !newestFirst) { onSortChange(false) }
+            }
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = GroomRose),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                Text(stringResource(R.string.history_filter_done), fontFamily = GroomFont, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            colors = RadioButtonDefaults.colors(selectedColor = GroomRose, unselectedColor = GroomChipText),
+        )
+        Text(label, style = TextStyle(fontSize = 16.sp, color = GroomPlum), modifier = Modifier.padding(start = 8.dp))
     }
 }
 

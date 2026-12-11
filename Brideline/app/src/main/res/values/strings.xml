@@ -42,6 +42,12 @@
     <string name="history_payment_fallback">Payment</string>
     <string name="history_provider_fallback">Service provider</string>
     <string name="history_open_reviews">Open reviews</string>
+    <string name="history_filter_open">Filter and sort</string>
+    <string name="history_filter_sheet_title">Filter &amp; sort</string>
+    <string name="history_sort_label">Sort by</string>
+    <string name="history_sort_newest_option">Newest first</string>
+    <string name="history_sort_oldest_option">Oldest first</string>
+    <string name="history_filter_done">Done</string>
 
     <string name="reviews_title">Reviews</string>
     <string name="reviews_customer_reviews">Customer Reviews</string>
@@ -62,6 +68,7 @@
     <string name="reviews_error_failed">Couldn\'t load the reviews. Check your connection and try again.</string>
 
     <string name="groom_back">Back</string>
+    <string name="groom_profile_coming_soon">Profile is coming soon</string>
     <string name="groom_retry">Retry</string>
     <string name="groom_error_not_signed_in">Please sign in again.</string>
     <string name="groom_error_not_linked">Your account isn\'t linked to a wedding yet. Ask the bride for the wedding code.</string>

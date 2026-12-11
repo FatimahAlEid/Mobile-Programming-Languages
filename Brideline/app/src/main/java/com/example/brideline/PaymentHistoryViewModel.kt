@@ -20,6 +20,8 @@ data class PaymentHistoryUiState(
     val query: String = "",
     val filter: PaymentFilter = PaymentFilter.ALL,
     val newestFirst: Boolean = true,
+    /** The "Filter & sort" sheet opened from the filter icon in the search bar. */
+    val showFilterSheet: Boolean = false,
 ) {
     /** Payments after the search, the chip filter and the sort. Undated payments go last. */
     val shown: List<WeddingPayment>
@@ -91,4 +93,10 @@ class PaymentHistoryViewModel(
     fun onFilterChange(filter: PaymentFilter) = _uiState.update { it.copy(filter = filter) }
 
     fun onSortClick() = _uiState.update { it.copy(newestFirst = !it.newestFirst) }
+
+    fun onSortChange(newestFirst: Boolean) = _uiState.update { it.copy(newestFirst = newestFirst) }
+
+    fun onFilterIconClick() = _uiState.update { it.copy(showFilterSheet = true) }
+
+    fun onFilterSheetDismiss() = _uiState.update { it.copy(showFilterSheet = false) }
 }

@@ -59,6 +59,7 @@ fun GroomHomeRoute(
     onDueDatesClick: () -> Unit,
     onInvoicesClick: () -> Unit,
     onTabSelected: (BridelineTab) -> Unit,
+    onBudgetClick: () -> Unit = {},
     viewModel: GroomHomeViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -69,6 +70,7 @@ fun GroomHomeRoute(
         onDueDatesClick = onDueDatesClick,
         onInvoicesClick = onInvoicesClick,
         onTabSelected = onTabSelected,
+        onBudgetClick = onBudgetClick,
     )
 }
 
@@ -80,6 +82,7 @@ fun GroomHomeScreen(
     onDueDatesClick: () -> Unit,
     onInvoicesClick: () -> Unit,
     onTabSelected: (BridelineTab) -> Unit,
+    onBudgetClick: () -> Unit = {},
 ) {
     GroomTheme {
         Scaffold(
@@ -91,7 +94,7 @@ fun GroomHomeScreen(
             when {
                 state.isLoading -> GroomLoading(contentModifier)
                 state.error != null -> GroomErrorState(GroomErrorMessage(state.error), onRetryClick, contentModifier)
-                else -> GroomHomeContent(state, onPaymentHistoryClick, onDueDatesClick, onInvoicesClick, contentModifier)
+                else -> GroomHomeContent(state, onPaymentHistoryClick, onDueDatesClick, onInvoicesClick, onBudgetClick, contentModifier)
             }
         }
     }
@@ -103,6 +106,7 @@ private fun GroomHomeContent(
     onPaymentHistoryClick: () -> Unit,
     onDueDatesClick: () -> Unit,
     onInvoicesClick: () -> Unit,
+    onBudgetClick: () -> Unit,
     modifier: Modifier,
 ) {
     Column(
@@ -154,8 +158,9 @@ private fun GroomHomeContent(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            OverviewTile(R.drawable.ic_groom_total_paid, stringResource(R.string.groom_total_paid), state.totalPaid, Modifier.weight(1f))
-            OverviewTile(R.drawable.ic_groom_remaining, stringResource(R.string.groom_remaining), state.remaining, Modifier.weight(1f))
+            // Total paid opens the payments; Remaining opens the budget pages.
+            OverviewTile(R.drawable.ic_groom_total_paid, stringResource(R.string.groom_total_paid), state.totalPaid, onPaymentHistoryClick, Modifier.weight(1f))
+            OverviewTile(R.drawable.ic_groom_remaining, stringResource(R.string.groom_remaining), state.remaining, onBudgetClick, Modifier.weight(1f))
         }
 
         SectionTitle(stringResource(R.string.groom_upcoming_appointments), Modifier.padding(top = 36.dp, bottom = 12.dp))
@@ -163,7 +168,7 @@ private fun GroomHomeContent(
         if (upcoming == null) {
             HomeText(stringResource(R.string.groom_no_upcoming), 14.sp, GroomGrey, Modifier.padding(horizontal = 8.dp))
         } else {
-            UpcomingCard(upcoming)
+            UpcomingCard(upcoming, onClick = onPaymentHistoryClick)
         }
     }
 }
@@ -242,12 +247,14 @@ private fun QuickTile(
 }
 
 @Composable
-private fun OverviewTile(@DrawableRes icon: Int, label: String, amount: Double, modifier: Modifier) {
+private fun OverviewTile(@DrawableRes icon: Int, label: String, amount: Double, onClick: () -> Unit, modifier: Modifier) {
     Row(
         modifier
             .height(71.dp)
             .shadow(4.dp, RoundedCornerShape(10.dp))
             .background(GroomPinkLight, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
             .padding(start = 10.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -261,14 +268,16 @@ private fun OverviewTile(@DrawableRes icon: Int, label: String, amount: Double, 
 }
 
 @Composable
-private fun UpcomingCard(upcoming: UpcomingPayment) {
+private fun UpcomingCard(upcoming: UpcomingPayment, onClick: () -> Unit) {
     val title = upcoming.title.ifBlank { upcoming.providerName }.ifBlank { stringResource(R.string.history_payment_fallback) }
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
             .heightIn(min = 102.dp)
-            .background(GroomPinkCard, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(GroomPinkCard)
+            .clickable(onClickLabel = title, role = Role.Button, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
