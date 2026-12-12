@@ -315,8 +315,9 @@ fun BudgetCategoryDetailsScreen(
 
                     when {
                         businesses.loading -> DetailsLoading()
-                        businesses.error != null -> DetailsMessage(businesses.error)
-                        bookings.isEmpty() -> DetailsMessage("No bookings in this category yet.")
+                        bookings.isEmpty() -> DetailsMessage(
+                            businesses.error ?: "No bookings in this category yet."
+                        )
                         else -> {
                             val selected = bookings.firstOrNull { it.id == selectedBookingId }
                                 ?: bookings.first()

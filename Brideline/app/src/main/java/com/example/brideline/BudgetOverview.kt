@@ -63,7 +63,7 @@ private val BudgetBlush = Color(0xFFEDBEC8)
 private val BudgetInk = Color(0xFF30272A)
 private val BudgetMuted = Color(0xFF71676B)
 private val BudgetGreen = Color(0xFF42634E)
-private val BudgetPage = Color(0xFFF4F2F2)
+private val BudgetPage = Color(0xFFECEDF3)
 private val BudgetTrack = Color(0xFFF3DEE3)
 private val BudgetCardShape = RoundedCornerShape(16.dp)
 
