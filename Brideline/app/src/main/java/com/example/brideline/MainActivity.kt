@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
                         BrideNavGraph()
                     }
                     "provider" -> {
-                        Text("Provider Dashboard")
+                        ProviderDashboardFirestoreScreen()
                     }
                 }
             }

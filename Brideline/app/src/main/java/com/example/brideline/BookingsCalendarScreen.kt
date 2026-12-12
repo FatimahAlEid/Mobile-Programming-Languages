@@ -28,15 +28,20 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +55,20 @@ import androidx.compose.ui.unit.sp
 import com.example.brideline.ui.BridelineBottomBar
 import com.example.brideline.ui.BridelineNavTab
 import com.example.brideline.ui.theme.BridelineTheme
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Tab options for the Bookings & Calendar screen.
@@ -81,7 +100,8 @@ data class ConfirmedAppointment(
     val serviceName: String,
     val time: String,
     val fullDateString: String = "",
-    val status: String = "Confirmed"
+    val status: String = "Confirmed",
+    val dateKey: String = ""
 )
 
 /**
@@ -129,7 +149,11 @@ fun BookingsCalendarScreen(
     onAppointmentClick: (ConfirmedAppointment) -> Unit = {},
     // Bottom navigation callback
     onBottomNavClick: (BridelineNavTab) -> Unit = {},
-    roleLabel: String = "Bride Line · Provider"
+    roleLabel: String = "Bride Line · Provider",
+    isLoading: Boolean = false,
+    loadError: String? = null,
+    actionError: String? = null,
+    onRetryLoad: () -> Unit = {}
 ) {
     var currentTab by remember(selectedTab) { mutableStateOf(selectedTab) }
     var displayedCalendarDays by remember(calendarDays) { mutableStateOf(calendarDays) }
@@ -152,7 +176,6 @@ fun BookingsCalendarScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
-            // Keep the screen header and tabs in place while the content below scrolls.
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -187,6 +210,50 @@ fun BookingsCalendarScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                if (isLoading) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = RosePrimary,
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = "  Loading bookings…",
+                            fontSize = 13.sp,
+                            color = TextGray
+                        )
+                    }
+                }
+
+                if (loadError != null) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color.White)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(loadError, color = TextDark, fontSize = 13.sp)
+                            TextButton(onClick = onRetryLoad) {
+                                Text("Retry", color = RosePrimary)
+                            }
+                        }
+                    }
+                }
+
+                if (actionError != null) {
+                    Text(
+                        text = actionError,
+                        color = RosePrimary,
+                        fontSize = 13.sp
+                    )
+                }
+
                 when (currentTab) {
                     BookingsTab.REQUESTS -> {
                         RequestsTabContent(
@@ -197,6 +264,7 @@ fun BookingsCalendarScreen(
                             onAppointmentClick = onAppointmentClick
                         )
                     }
+
                     BookingsTab.CALENDAR -> {
                         CalendarTabContent(
                             selectedMonthYear = selectedMonthYear,
@@ -210,10 +278,12 @@ fun BookingsCalendarScreen(
                                                 day.dateString == selectedDay.dateString
                                     )
                                 }
+
                                 val monthNumber = selectedDay.dateString
                                     .split("-")
                                     .getOrNull(1)
                                     ?.toIntOrNull()
+
                                 val monthShort = monthNumber
                                     ?.takeIf { it in 1..12 }
                                     ?.let {
@@ -222,10 +292,18 @@ fun BookingsCalendarScreen(
                                             "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"
                                         )[it - 1]
                                     }
+
                                 displayedAppointment = confirmedAppointments.firstOrNull {
-                                    it.dayOfMonth.toIntOrNull() == selectedDay.dayNumber &&
-                                            it.monthShort.equals(monthShort, ignoreCase = true)
+                                    it.dateKey == selectedDay.dateString ||
+                                            (it.dateKey.isBlank() &&
+                                                    it.dayOfMonth.toIntOrNull() ==
+                                                    selectedDay.dayNumber &&
+                                                    it.monthShort.equals(
+                                                        monthShort,
+                                                        ignoreCase = true
+                                                    ))
                                 }
+
                                 onDateSelected(selectedDay.copy(isSelected = true))
                             },
                             selectedAppointment = displayedAppointment,
@@ -235,7 +313,6 @@ fun BookingsCalendarScreen(
                 }
             }
         }
-
     }
 }
 
@@ -306,7 +383,6 @@ private fun RequestsTabContent(
     onAppointmentClick: (ConfirmedAppointment) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        // Booking Requests Section
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -319,7 +395,6 @@ private fun RequestsTabContent(
                     color = TextDark
                 )
 
-                // Request Count Badge
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
@@ -362,7 +437,6 @@ private fun RequestsTabContent(
             }
         }
 
-        // Confirmed Appointments Section
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = "Confirmed Appointments",
@@ -518,7 +592,6 @@ private fun ConfirmedAppointmentCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Date Badge Box
             Box(
                 modifier = Modifier
                     .size(52.dp)
@@ -579,7 +652,6 @@ private fun CalendarTabContent(
     onAppointmentClick: (ConfirmedAppointment) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        // Month Selector Header & Calendar Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -590,7 +662,6 @@ private fun CalendarTabContent(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Month Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -620,7 +691,6 @@ private fun CalendarTabContent(
                     }
                 }
 
-                // Weekday Labels Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -638,7 +708,6 @@ private fun CalendarTabContent(
                     }
                 }
 
-                // Calendar Days Grid
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     calendarDays.chunked(7).forEach { rowDays ->
                         Row(
@@ -652,7 +721,6 @@ private fun CalendarTabContent(
                                     onClick = { onDateSelected(day) }
                                 )
                             }
-                            // Fill remaining empty spots in row if less than 7 items
                             repeat(7 - rowDays.size) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
@@ -662,7 +730,6 @@ private fun CalendarTabContent(
             }
         }
 
-        // Selected Appointment Section
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = "Selected appointment",
@@ -725,7 +792,11 @@ private fun CalendarDayCell(
             Text(
                 text = calendarDay.dayNumber.toString(),
                 fontSize = 14.sp,
-                fontWeight = if (calendarDay.isSelected) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (calendarDay.isSelected) {
+                    FontWeight.Bold
+                } else {
+                    FontWeight.Normal
+                },
                 color = when {
                     calendarDay.isSelected -> Color.White
                     !calendarDay.isCurrentMonth -> TextGray.copy(alpha = 0.35f)
@@ -736,7 +807,6 @@ private fun CalendarDayCell(
 
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Appointment indicator dot
         if (calendarDay.hasAppointment) {
             Box(
                 modifier = Modifier
@@ -770,7 +840,6 @@ private fun SelectedAppointmentCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Full Date Header & Confirmation Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -785,7 +854,6 @@ private fun SelectedAppointmentCard(
                     color = RosePrimary
                 )
 
-                // Confirmation Status Badge
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
@@ -809,7 +877,6 @@ private fun SelectedAppointmentCard(
                 }
             }
 
-            // Customer Name & Service
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = appointment.customerName,
@@ -825,7 +892,6 @@ private fun SelectedAppointmentCard(
                 )
             }
 
-            // Time Row
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -846,9 +912,395 @@ private fun SelectedAppointmentCard(
     }
 }
 
-// -----------------------------------------------------------------------------
+private data class CalendarFirestoreBooking(
+    val id: String,
+    val customerName: String,
+    val serviceName: String,
+    val appointmentAt: Date,
+    val status: String
+)
+
+/** Firestore-backed calendar screen used by the signed-in provider. */
+@Composable
+fun ProviderBookingsCalendarScreen(
+    providerId: String = FirebaseAuth.getInstance().currentUser?.uid.orEmpty(),
+    onBottomNavClick: (BridelineNavTab) -> Unit = {}
+) {
+    val db = remember { FirebaseFirestore.getInstance() }
+    val coroutineScope = rememberCoroutineScope()
+
+    var requests by remember(providerId) {
+        mutableStateOf(emptyList<BookingRequest>())
+    }
+    var appointments by remember(providerId) {
+        mutableStateOf(emptyList<ConfirmedAppointment>())
+    }
+    var isLoading by remember(providerId) { mutableStateOf(true) }
+    var loadError by remember(providerId) { mutableStateOf<String?>(null) }
+    var actionError by remember(providerId) { mutableStateOf<String?>(null) }
+    var retry by remember(providerId) { mutableIntStateOf(0) }
+
+    var displayedMonth by remember(providerId) {
+        mutableStateOf(startOfCurrentMonth())
+    }
+    var selectedDateKey by remember(providerId) {
+        mutableStateOf(formatCalendarDateKey(Date()))
+    }
+    var hasAutoSelectedAppointment by remember(providerId) {
+        mutableStateOf(false)
+    }
+
+    DisposableEffect(providerId, retry) {
+        isLoading = true
+        loadError = null
+
+        var listener: ListenerRegistration? = null
+
+        if (providerId.isBlank()) {
+            isLoading = false
+            loadError = "Sign in with a provider account to load bookings."
+        } else {
+            val latestSnapshot = AtomicInteger(0)
+
+            listener = db.collection("Booking")
+                .whereEqualTo("businessId", providerId)
+                .addSnapshotListener { snapshot, failure ->
+                    if (failure != null) {
+                        isLoading = false
+                        loadError = failure.localizedMessage ?: "Could not load bookings."
+                    } else if (snapshot != null) {
+                        val generation = latestSnapshot.incrementAndGet()
+                        val documents = snapshot.documents
+
+                        coroutineScope.launch {
+                            runCatching {
+                                loadCalendarBookings(db, documents)
+                            }.onSuccess { loaded ->
+                                if (generation == latestSnapshot.get()) {
+                                    requests = loaded
+                                        .filter { it.status == "pending" }
+                                        .sortedBy { it.appointmentAt }
+                                        .map { booking ->
+                                            BookingRequest(
+                                                id = booking.id,
+                                                customerInitials =
+                                                    booking.customerName.toInitials(),
+                                                customerName = booking.customerName,
+                                                serviceName = booking.serviceName,
+                                                requestedDate = formatCalendarDate(
+                                                    booking.appointmentAt,
+                                                    "EEE - d MMM yyyy, h:mm a"
+                                                )
+                                            )
+                                        }
+
+                                    val confirmedBookings = loaded
+                                        .filter {
+                                            it.status.isCalendarConfirmedStatus()
+                                        }
+                                        .sortedBy { it.appointmentAt }
+
+                                    appointments = confirmedBookings.map { booking ->
+                                        ConfirmedAppointment(
+                                            id = booking.id,
+                                            monthShort = formatCalendarDate(
+                                                booking.appointmentAt,
+                                                "MMM"
+                                            ).uppercase(Locale.ENGLISH),
+                                            dayOfMonth = formatCalendarDate(
+                                                booking.appointmentAt,
+                                                "d"
+                                            ),
+                                            customerName = booking.customerName,
+                                            serviceName = booking.serviceName,
+                                            time = formatCalendarDate(
+                                                booking.appointmentAt,
+                                                "h:mm a"
+                                            ),
+                                            fullDateString = formatCalendarDate(
+                                                booking.appointmentAt,
+                                                "EEEE, d MMMM yyyy"
+                                            ),
+                                            status =
+                                                booking.status.toCalendarDisplayStatus(),
+                                            dateKey = formatCalendarDateKey(
+                                                booking.appointmentAt
+                                            )
+                                        )
+                                    }
+
+                                    if (
+                                        !hasAutoSelectedAppointment &&
+                                        confirmedBookings.isNotEmpty()
+                                    ) {
+                                        val now = Date()
+                                        val appointmentToOpen =
+                                            confirmedBookings.firstOrNull {
+                                                !it.appointmentAt.before(now)
+                                            } ?: confirmedBookings.last()
+
+                                        displayedMonth = Calendar.getInstance().apply {
+                                            time = appointmentToOpen.appointmentAt
+                                            set(Calendar.DAY_OF_MONTH, 1)
+                                            set(Calendar.HOUR_OF_DAY, 0)
+                                            set(Calendar.MINUTE, 0)
+                                            set(Calendar.SECOND, 0)
+                                            set(Calendar.MILLISECOND, 0)
+                                        }
+
+                                        selectedDateKey = formatCalendarDateKey(
+                                            appointmentToOpen.appointmentAt
+                                        )
+                                        hasAutoSelectedAppointment = true
+                                    }
+
+                                    isLoading = false
+                                    loadError = null
+                                }
+                            }.onFailure { cause ->
+                                if (generation == latestSnapshot.get()) {
+                                    isLoading = false
+                                    loadError = cause.localizedMessage
+                                        ?: "Could not read bookings."
+                                }
+                            }
+                        }
+                    }
+                }
+        }
+
+        onDispose {
+            listener?.remove()
+        }
+    }
+
+    val monthLabel = formatCalendarDate(displayedMonth.time, "MMMM yyyy")
+
+    val calendarDays = remember(
+        displayedMonth.timeInMillis,
+        appointments,
+        selectedDateKey
+    ) {
+        buildCalendarDays(
+            month = displayedMonth,
+            appointments = appointments,
+            selectedDateKey = selectedDateKey
+        )
+    }
+
+    val selectedAppointment = appointments.firstOrNull {
+        it.dateKey == selectedDateKey
+    }
+
+    fun changeMonth(amount: Int) {
+        val newMonth = (displayedMonth.clone() as Calendar).apply {
+            add(Calendar.MONTH, amount)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+
+        displayedMonth = newMonth
+        val monthPrefix = formatCalendarDate(newMonth.time, "yyyy-MM")
+
+        selectedDateKey = appointments
+            .firstOrNull { it.dateKey.startsWith(monthPrefix) }
+            ?.dateKey
+            ?: formatCalendarDateKey(newMonth.time)
+    }
+
+    BookingsCalendarScreen(
+        selectedTab = BookingsTab.CALENDAR,
+        bookingRequests = requests,
+        confirmedAppointments = appointments,
+        onAcceptRequest = { request ->
+            coroutineScope.launch {
+                try {
+                    db.collection("Booking")
+                        .document(request.id)
+                        .update("bookingStatus", "confirmed")
+                        .await()
+                    actionError = null
+                } catch (cause: Exception) {
+                    actionError = cause.localizedMessage
+                        ?: "Could not accept this request."
+                }
+            }
+        },
+        onDeclineRequest = { request ->
+            coroutineScope.launch {
+                try {
+                    db.collection("Booking")
+                        .document(request.id)
+                        .update("bookingStatus", "declined")
+                        .await()
+                    actionError = null
+                } catch (cause: Exception) {
+                    actionError = cause.localizedMessage
+                        ?: "Could not decline this request."
+                }
+            }
+        },
+        selectedMonthYear = monthLabel,
+        onPreviousMonthClick = { changeMonth(-1) },
+        onNextMonthClick = { changeMonth(1) },
+        calendarDays = calendarDays,
+        onDateSelected = { day ->
+            selectedDateKey = day.dateString
+        },
+        selectedAppointment = selectedAppointment,
+        onBottomNavClick = onBottomNavClick,
+        isLoading = isLoading,
+        loadError = loadError,
+        actionError = actionError,
+        onRetryLoad = { retry++ }
+    )
+}
+
+private suspend fun loadCalendarBookings(
+    db: FirebaseFirestore,
+    documents: List<DocumentSnapshot>
+): List<CalendarFirestoreBooking> = supervisorScope {
+    val relevantDocuments = documents.mapNotNull { document ->
+        val status = document.getString("bookingStatus")
+            ?: document.getString("status").orEmpty()
+        val normalizedStatus = status.trim().lowercase(Locale.ROOT)
+
+        val appointmentAt = document.getTimestamp("appointmentAt")?.toDate()
+            ?: document.getTimestamp("scheduledDate")?.toDate()
+
+        if (
+            appointmentAt != null &&
+            (normalizedStatus == "pending" ||
+                    normalizedStatus.isCalendarConfirmedStatus())
+        ) {
+            Triple(document, appointmentAt, normalizedStatus)
+        } else {
+            null
+        }
+    }
+
+    relevantDocuments.map { (document, appointmentAt, status) ->
+        async {
+            val brideId = document.getString("brideId").orEmpty()
+            val serviceId = document.getString("serviceId").orEmpty()
+
+            val customerNameTask = async {
+                if (brideId.isBlank()) {
+                    ""
+                } else {
+                    runCatching {
+                        db.collection("User")
+                            .document(brideId)
+                            .get()
+                            .await()
+                            .getString("fullName")
+                            .orEmpty()
+                    }.getOrDefault("")
+                }
+            }
+
+            val serviceNameTask = async {
+                if (serviceId.isBlank()) {
+                    ""
+                } else {
+                    runCatching {
+                        db.collection("Service")
+                            .document(serviceId)
+                            .get()
+                            .await()
+                            .getString("serviceName")
+                            .orEmpty()
+                    }.getOrDefault("")
+                }
+            }
+
+            val customerName = customerNameTask.await()
+                .ifBlank { document.getString("brideName").orEmpty() }
+                .ifBlank { "Customer" }
+
+            val serviceName = serviceNameTask.await()
+                .ifBlank { document.getString("serviceName").orEmpty() }
+                .ifBlank { document.getString("category").orEmpty() }
+                .ifBlank { "Service" }
+
+            CalendarFirestoreBooking(
+                id = document.id,
+                customerName = customerName,
+                serviceName = serviceName,
+                appointmentAt = appointmentAt,
+                status = status
+            )
+        }
+    }.awaitAll()
+}
+
+private fun String.isCalendarConfirmedStatus(): Boolean =
+    trim().lowercase(Locale.ROOT) in setOf("confirmed", "accepted", "approved")
+
+private fun String.toCalendarDisplayStatus(): String =
+    trim().replaceFirstChar { it.uppercaseChar() }
+
+private fun String.toInitials(): String = trim()
+    .split(Regex("\\s+"))
+    .filter(String::isNotBlank)
+    .take(2)
+    .joinToString("") { it.first().uppercaseChar().toString() }
+    .ifBlank { "?" }
+
+private fun formatCalendarDate(date: Date, pattern: String): String =
+    SimpleDateFormat(pattern, Locale.ENGLISH).format(date)
+
+private fun formatCalendarDateKey(date: Date): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(date)
+
+private fun startOfCurrentMonth(): Calendar = Calendar.getInstance().apply {
+    set(Calendar.DAY_OF_MONTH, 1)
+    set(Calendar.HOUR_OF_DAY, 0)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+}
+
+private fun buildCalendarDays(
+    month: Calendar,
+    appointments: List<ConfirmedAppointment>,
+    selectedDateKey: String
+): List<CalendarDay> {
+    val firstOfMonth = (month.clone() as Calendar).apply {
+        set(Calendar.DAY_OF_MONTH, 1)
+    }
+    val offset = firstOfMonth.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
+    val firstVisibleDay = (firstOfMonth.clone() as Calendar).apply {
+        add(Calendar.DAY_OF_MONTH, -offset)
+    }
+
+    val appointmentDateKeys = appointments.mapTo(mutableSetOf()) {
+        it.dateKey
+    }
+
+    return (0 until 42).map { index ->
+        val date = (firstVisibleDay.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_MONTH, index)
+        }
+
+        val isCurrentMonth =
+            date.get(Calendar.YEAR) == month.get(Calendar.YEAR) &&
+                    date.get(Calendar.MONTH) == month.get(Calendar.MONTH)
+
+        val dateKey = formatCalendarDateKey(date.time)
+
+        CalendarDay(
+            dayNumber = date.get(Calendar.DAY_OF_MONTH),
+            isCurrentMonth = isCurrentMonth,
+            hasAppointment = isCurrentMonth &&
+                    dateKey in appointmentDateKeys,
+            isSelected = isCurrentMonth &&
+                    dateKey == selectedDateKey,
+            dateString = dateKey
+        )
+    }
+}
+
 // Previews using sample data only
-// -----------------------------------------------------------------------------
 
 private val SampleBookingRequests = listOf(
     BookingRequest(
@@ -891,16 +1343,15 @@ private val SampleConfirmedAppointments = listOf(
 )
 
 private val SampleCalendarDays: List<CalendarDay> = buildList {
-    // Days from previous month offset
     add(CalendarDay(dayNumber = 27, isCurrentMonth = false))
     add(CalendarDay(dayNumber = 28, isCurrentMonth = false))
     add(CalendarDay(dayNumber = 29, isCurrentMonth = false))
     add(CalendarDay(dayNumber = 30, isCurrentMonth = false))
 
-    // October 2026 days (1 to 31)
     for (day in 1..31) {
-        val hasAppt = (day == 5 || day == 15 || day == 22 || day == 28)
-        val isSel = (day == 15)
+        val hasAppt = day == 5 || day == 15 || day == 22 || day == 28
+        val isSel = day == 15
+
         add(
             CalendarDay(
                 dayNumber = day,
@@ -912,7 +1363,6 @@ private val SampleCalendarDays: List<CalendarDay> = buildList {
         )
     }
 
-    // Days into next month
     add(CalendarDay(dayNumber = 1, isCurrentMonth = false))
     add(CalendarDay(dayNumber = 2, isCurrentMonth = false))
     add(CalendarDay(dayNumber = 3, isCurrentMonth = false))
