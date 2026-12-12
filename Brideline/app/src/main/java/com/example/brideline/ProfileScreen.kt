@@ -57,8 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.pride.ui.components.BridelineBottomNavBar
-import com.example.pride.ui.components.NavTab
+import com.example.brideline.ui.BridelineServicesBottomBar
+import com.example.brideline.ui.ServicesNavTab
 
 // Self-contained Style Guide Colors
 private val PrimaryPink = Color(0xFFD2647D)
@@ -143,11 +143,15 @@ fun ProfileScreen(
                 }
             },
             bottomBar = {
-                BridelineBottomNavBar(
-                    selectedTab = NavTab.PROFILE,
-                    onNavigateToHome = onNavigateToHome,
-                    onNavigateToServices = onNavigateToServices,
-                    onNavigateToProfile = {}
+                BridelineServicesBottomBar(
+                    selectedTab = ServicesNavTab.Profile,
+                    onTabSelected = { tab ->
+                        when (tab) {
+                            ServicesNavTab.Home -> onNavigateToHome()
+                            ServicesNavTab.Services -> onNavigateToServices()
+                            ServicesNavTab.Profile -> {}
+                        }
+                    }
                 )
             }
         ) { innerPadding ->
