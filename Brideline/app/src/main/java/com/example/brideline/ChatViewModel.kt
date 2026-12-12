@@ -53,12 +53,14 @@ class ChatViewModel(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) : ViewModel() {
 
-    private val isPreviewMode = appointmentId in setOf("1", "2", "3", "preview-appointment")
+    private val isPreviewMode =
+        appointmentId in setOf("1", "2", "3", "preview-appointment")
     private var fallbackBrideId: String? = null
 
     private val _uiState = MutableStateFlow(
         ChatUiState(
-            currentUserId = auth.currentUser?.uid ?: if (isPreviewMode) "preview-user" else null,
+            currentUserId = auth.currentUser?.uid
+                ?: if (isPreviewMode) "preview-user" else null,
             currentUserPhotoUrl = auth.currentUser?.photoUrl?.toString()
         )
     )
@@ -71,8 +73,11 @@ class ChatViewModel(
         val user = firebaseAuth.currentUser
         _uiState.update {
             it.copy(
-                currentUserId = user?.uid ?: fallbackBrideId ?: if (isPreviewMode) "preview-user" else null,
-                currentUserPhotoUrl = user?.photoUrl?.toString() ?: it.currentUserPhotoUrl
+                currentUserId = user?.uid
+                    ?: fallbackBrideId
+                    ?: if (isPreviewMode) "preview-user" else null,
+                currentUserPhotoUrl = user?.photoUrl?.toString()
+                    ?: it.currentUserPhotoUrl
             )
         }
         startListeners()
@@ -119,7 +124,9 @@ class ChatViewModel(
             return
         }
 
-        _uiState.update { it.copy(isLoading = true, bookingError = null, chatError = null) }
+        _uiState.update {
+            it.copy(isLoading = true, bookingError = null, chatError = null)
+        }
 
         bookingListener = db.collection("Booking")
             .document(appointmentId)
@@ -136,8 +143,11 @@ class ChatViewModel(
 
                 viewModelScope.launch {
                     try {
-                        val businessId = document?.getString("businessId").orEmpty().trim()
-                        val brideId = document?.getString("brideId").orEmpty().trim()
+                        val businessId =
+                            document?.getString("businessId").orEmpty().trim()
+                        val brideId =
+                            document?.getString("brideId").orEmpty().trim()
+
                         if (brideId.isNotBlank()) {
                             fallbackBrideId = brideId
                         }
@@ -151,9 +161,15 @@ class ChatViewModel(
                                 .document(currentUid)
                                 .get()
                                 .await()
+
                             if (currentUserDoc.exists()) {
-                                userRole = currentUserDoc.getString("role").orEmpty().trim()
-                                val dbPhoto = currentUserDoc.getString("profileImage").orEmpty().trim()
+                                userRole =
+                                    currentUserDoc.getString("role").orEmpty().trim()
+                                val dbPhoto =
+                                    currentUserDoc.getString("profileImage")
+                                        .orEmpty()
+                                        .trim()
+
                                 if (dbPhoto.isNotBlank()) {
                                     myPhotoUrl = dbPhoto
                                 }
@@ -161,33 +177,50 @@ class ChatViewModel(
                         }
 
                         var businessOwnerId = ""
-                        var providerName = document?.getString("providerName").orEmpty().trim()
-                        var providerImage = document?.getString("providerImageUrl")
-                            ?: document?.getString("profileImageUrl")
-                            ?: document?.getString("imageUrl")
+                        var providerName =
+                            document?.getString("providerName").orEmpty().trim()
+                        var providerImage =
+                            document?.getString("providerImageUrl")
+                                ?: document?.getString("profileImageUrl")
+                                ?: document?.getString("imageUrl")
 
                         if (businessId.isNotBlank()) {
                             val businessDoc = db.collection("BusinessDetails")
                                 .document(businessId)
                                 .get()
                                 .await()
+
                             if (businessDoc.exists()) {
-                                businessOwnerId = businessDoc.getString("ownerId")
-                                    ?: businessDoc.getString("providerId")
-                                            ?: businessDoc.getString("userId")
-                                            ?: businessId
+                                businessOwnerId =
+                                    businessDoc.getString("ownerId")
+                                        ?: businessDoc.getString("providerId")
+                                                ?: businessDoc.getString("userId")
+                                                ?: businessId
+
                                 if (providerName.isBlank()) {
-                                    providerName = businessDoc.getString("businessName").orEmpty().trim()
+                                    providerName = businessDoc
+                                        .getString("businessName")
+                                        .orEmpty()
+                                        .trim()
                                 }
+
                                 if (providerImage.isNullOrBlank()) {
-                                    providerImage = businessDoc.getString("imageUrl")
-                                        ?: businessDoc.getString("profileImageUrl")
+                                    providerImage =
+                                        businessDoc.getString("imageUrl")
+                                            ?: businessDoc.getString("profileImageUrl")
                                 }
                             }
                         }
 
-                        val isProviderUser = userRole.equals("provider", ignoreCase = true) ||
-                                (currentUid.isNotBlank() && (currentUid == businessId || currentUid == businessOwnerId))
+                        val isProviderUser =
+                            userRole.equals("provider", ignoreCase = true) ||
+                                    (
+                                            currentUid.isNotBlank() &&
+                                                    (
+                                                            currentUid == businessId ||
+                                                                    currentUid == businessOwnerId
+                                                            )
+                                            )
 
                         if (isProviderUser) {
                             var clientName = ""
@@ -198,9 +231,14 @@ class ChatViewModel(
                                     .document(brideId)
                                     .get()
                                     .await()
+
                                 if (clientDoc.exists()) {
-                                    clientName = clientDoc.getString("fullName").orEmpty().trim()
-                                    clientImage = clientDoc.getString("profileImage")
+                                    clientName = clientDoc
+                                        .getString("fullName")
+                                        .orEmpty()
+                                        .trim()
+                                    clientImage = clientDoc
+                                        .getString("profileImage")
                                         ?.takeIf { it.isNotBlank() }
                                 }
                             }
@@ -208,7 +246,9 @@ class ChatViewModel(
                             _uiState.update {
                                 it.copy(
                                     bookingError = null,
-                                    currentUserId = currentUid.ifBlank { it.currentUserId },
+                                    currentUserId = currentUid.ifBlank {
+                                        it.currentUserId
+                                    },
                                     providerName = clientName.ifBlank { "Client" },
                                     chatSubtitle = "Chat with client",
                                     providerImageUrl = clientImage,
@@ -219,8 +259,12 @@ class ChatViewModel(
                             _uiState.update {
                                 it.copy(
                                     bookingError = null,
-                                    currentUserId = currentUid.ifBlank { it.currentUserId },
-                                    providerName = providerName.ifBlank { "Service Provider" },
+                                    currentUserId = currentUid.ifBlank {
+                                        it.currentUserId
+                                    },
+                                    providerName = providerName.ifBlank {
+                                        "Service Provider"
+                                    },
                                     chatSubtitle = "Chat with service provider",
                                     providerImageUrl = providerImage,
                                     currentUserPhotoUrl = myPhotoUrl
@@ -300,11 +344,22 @@ class ChatViewModel(
 
         require(appointmentId.isNotBlank()) { "Appointment not found." }
 
+        val brideIdForSummary = fallbackBrideId
+            ?: db.collection("Booking")
+                .document(appointmentId)
+                .get()
+                .await()
+                .getString("brideId")
+                ?.takeIf { it.isNotBlank() }
+            ?: senderId
+
         val now = System.currentTimeMillis()
         val chatSummary = mapOf(
             "appointmentId" to appointmentId,
-            "brideId" to senderId,
-            "lastMessage" to (text.ifBlank { attachment?.name ?: "Attachment" }),
+            "brideId" to brideIdForSummary,
+            "lastMessage" to (text.ifBlank {
+                attachment?.name ?: "Attachment"
+            }),
             "updatedAt" to now
         )
 
