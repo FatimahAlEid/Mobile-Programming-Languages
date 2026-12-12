@@ -1,5 +1,11 @@
 package com.example.brideline.ui.screens
-
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.Timestamp
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import java.util.Date
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,6 +100,20 @@ fun BookingScreen(
     onNavigateProfile: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val db = remember {
+        try {
+            FirebaseFirestore.getInstance()
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val currentUser = remember {
+        try {
+            FirebaseAuth.getInstance().currentUser
+        } catch (_: Exception) {
+            null
+        }
+    }
     val months = remember {
         listOf(
             MonthCalendarSpec(
@@ -466,10 +486,63 @@ fun BookingScreen(
 
             // Confirm Appointment button
             item {
+                val coroutineScope = rememberCoroutineScope()
                 Button(
                     onClick = {
-                        isConfirmed = true
-                        onConfirmAppointment(formattedSelectedDate, selectedTime)
+                        coroutineScope.launch {
+                            val uid = currentUser?.uid
+                            var weddingId = "preview-wedding"
+                            val firestore = db
+                            if (uid != null && firestore != null) {
+                                try {
+                                    val weddingQuery = firestore.collection("Wedding")
+                                        .whereEqualTo("groomId", uid)
+                                        .limit(1)
+                                        .get()
+                                        .await()
+                                    if (!weddingQuery.isEmpty) {
+                                        weddingId = weddingQuery.documents.first().id
+                                    } else {
+                                        val brideQuery = firestore.collection("Wedding")
+                                            .whereEqualTo("brideId", uid)
+                                            .limit(1)
+                                            .get()
+                                            .await()
+                                        if (!brideQuery.isEmpty) {
+                                            weddingId = brideQuery.documents.first().id
+                                        }
+                                    }
+                                } catch (_: Exception) {
+                                }
+                            }
+
+                            val bookingData = hashMapOf(
+                                "weddingId" to weddingId,
+                                "userId" to (uid ?: ""),
+                                "providerName" to providerName,
+                                "serviceCategory" to serviceCategory,
+                                "date" to formattedSelectedDate,
+                                "time" to selectedTime,
+                                "bookingStatus" to "Confirmed",
+                                "appointmentAt" to Timestamp(Date())
+                            )
+
+                            if (firestore != null) {
+                                try {
+                                    firestore.collection("Booking")
+                                        .add(bookingData)
+                                        .await()
+                                } catch (_: Exception) {
+                                }
+                            }
+
+                            isConfirmed = true
+
+                            onConfirmAppointment(
+                                formattedSelectedDate,
+                                selectedTime
+                            )
+                        }
                     },
                     modifier = Modifier
                         .fillMaxWidth()

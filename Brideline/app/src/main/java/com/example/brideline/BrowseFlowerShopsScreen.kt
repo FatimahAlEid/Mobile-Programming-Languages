@@ -1,11 +1,17 @@
 package com.example.brideline.ui.screens
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.brideline.ui.components.ServiceBrowseScaffold
 import com.example.brideline.ui.components.ServiceProviderItem
 import com.example.brideline.ui.theme.BridelineTheme
+import com.google.firebase.firestore.FirebaseFirestore
 
 @Composable
 fun BrowseFlowerShopsScreen(
@@ -52,12 +58,45 @@ fun BrowseFlowerShopsScreen(
         )
     )
 
+    val db = remember {
+        try {
+            FirebaseFirestore.getInstance()
+        } catch (_: Exception) {
+            null
+        }
+    }
+    var providers by remember { mutableStateOf(sampleFlowerShops) }
+
+    LaunchedEffect(Unit) {
+        if (db != null) {
+            db.collection("BusinessDetails")
+                .whereEqualTo("category", "Flower Shops")
+                .addSnapshotListener { snapshot, error ->
+                    if (error == null && snapshot != null && !snapshot.isEmpty) {
+                        val firestoreList = snapshot.documents.mapIndexed { _, doc ->
+                            ServiceProviderItem(
+                                id = doc.id.hashCode(),
+                                name = doc.getString("businessName") ?: doc.getString("name") ?: "Provider",
+                                subtitle = doc.getString("subtitle") ?: "${doc.getString("city") ?: "Eastern Province"} · Flowers",
+                                rating = doc.getDouble("rating") ?: 4.8,
+                                priceText = doc.getString("priceText") ?: doc.getString("startingPrice") ?: "SAR 200",
+                                categoryTag = doc.getString("categoryTag") ?: "Bouquets"
+                            )
+                        }
+                        if (firestoreList.isNotEmpty()) {
+                            providers = firestoreList
+                        }
+                    }
+                }
+        }
+    }
+
     ServiceBrowseScaffold(
         topBarTitle = "Wedding Flowers",
         searchPlaceholder = "Search flower shops...",
         sectionTitle = "Flower Shops",
         filterOptions = flowerFilters,
-        providers = sampleFlowerShops,
+        providers = providers,
         onBackClick = onBackClick,
         onViewDetailsClick = onViewDetailsClick,
         onNavigateHome = onNavigateHome,
