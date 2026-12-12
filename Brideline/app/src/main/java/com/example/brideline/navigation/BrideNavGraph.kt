@@ -8,6 +8,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.brideline.BrideHomeScreen
+import com.example.brideline.EditProfileScreen
+import com.example.brideline.ForgotPasswordScreen
+import com.example.brideline.ProfileScreen
 import com.example.brideline.ui.screens.BookingScreen
 import com.example.brideline.ui.screens.BrowseDesignersBoutiquesScreen
 import com.example.brideline.ui.screens.BrowseDjsScreen
@@ -16,12 +20,16 @@ import com.example.brideline.ui.screens.BrowseHairStylistsScreen
 import com.example.brideline.ui.screens.BrowseMakeupArtistsScreen
 import com.example.brideline.ui.screens.BrowseVenuesDecorScreen
 import com.example.brideline.ui.screens.ServiceCategoriesScreen
+import com.example.brideline.BrideHomeScreen
+import com.example.brideline.ProfileScreen
+import com.example.brideline.EditProfileScreen
+import com.example.brideline.ForgotPasswordScreen
 
 @Composable
 fun BrideNavGraph(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
-    startDestination: String = BrideRouteFunctions.serviceCategoriesRoute(),
+    startDestination: String = "bride_home",
     onNavigateHome: () -> Unit = {},
     onNavigateProfile: () -> Unit = {}
 ) {
@@ -30,6 +38,19 @@ fun BrideNavGraph(
             popUpTo(BrideRouteFunctions.serviceCategoriesRoute()) {
                 inclusive = false
             }
+            launchSingleTop = true
+        }
+    }
+    val navigateToHomeRoot: () -> Unit = {
+        navController.navigate("bride_home") {
+            popUpTo("bride_home") { inclusive = false }
+            launchSingleTop = true
+        }
+    }
+
+    val navigateToProfileRoot: () -> Unit = {
+        navController.navigate("bride_profile") {
+            popUpTo("bride_home") { inclusive = false }
             launchSingleTop = true
         }
     }
@@ -61,12 +82,39 @@ fun BrideNavGraph(
                         launchSingleTop = true
                     }
                 },
-                onNavigateHome = onNavigateHome,
+                onNavigateHome = navigateToHomeRoot,
                 onNavigateServices = navigateToServicesRoot,
-                onNavigateProfile = onNavigateProfile
+                onNavigateProfile = navigateToProfileRoot
             )
         }
 
+        composable(route = "bride_home") {
+            BrideHomeScreen(
+                onNavigateToServices = navigateToServicesRoot,
+                onNavigateToProfile = navigateToProfileRoot
+            )
+        }
+
+
+        composable(route = "bride_profile") {
+            ProfileScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToEditProfile = { navController.navigate("edit_profile") },
+                onNavigateToChangePassword = { navController.navigate("forgot_password") },
+                onNavigateToHome = navigateToHomeRoot,
+                onNavigateToServices = navigateToServicesRoot
+            )
+        }
+
+
+        composable(route = "edit_profile") {
+            EditProfileScreen()
+        }
+
+
+        composable(route = "forgot_password") {
+            ForgotPasswordScreen()
+        }
         composable(route = BrideRoute.BrowseFlowerShops.route) {
             BrowseFlowerShopsScreen(
                 onBackClick = { navController.popBackStack() },
