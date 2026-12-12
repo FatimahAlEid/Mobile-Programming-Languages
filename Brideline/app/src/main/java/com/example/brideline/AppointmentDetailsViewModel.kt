@@ -195,10 +195,10 @@ class AppointmentDetailsViewModel(
         val businessId = textField("businessId")
         val serviceId = textField("serviceId")
 
-        var providerName = textField("providerName")
-        var categoryName = textField("category")
-        var regionName = textField("region")
-        var locationName = textField("location")
+        var providerName = ""
+        var categoryName = ""
+        var regionName = ""
+        var locationName = textField("location").ifBlank { textField("location ") }
 
         if (businessId.isNotBlank()) {
             val businessDoc = db.collection("BusinessDetails")
@@ -206,17 +206,15 @@ class AppointmentDetailsViewModel(
                 .get()
                 .await()
             if (businessDoc.exists()) {
-                if (providerName.isBlank()) {
-                    providerName = businessDoc.getString("businessName").orEmpty().trim()
-                }
-                if (categoryName.isBlank()) {
-                    categoryName = businessDoc.getString("category").orEmpty().trim()
-                }
-                if (regionName.isBlank()) {
-                    regionName = businessDoc.getString("region").orEmpty().trim()
-                }
+                providerName = businessDoc.getString("businessName").orEmpty().trim()
+                categoryName = businessDoc.getString("category").orEmpty().trim()
+                regionName = businessDoc.getString("region").orEmpty().trim()
+                    .ifBlank { businessDoc.getString("city").orEmpty().trim() }
                 if (locationName.isBlank()) {
-                    locationName = businessDoc.getString("location").orEmpty().trim()
+                    locationName = (businessDoc.getString("location")
+                        ?: businessDoc.getString("location "))
+                        .orEmpty().trim()
+                        .ifBlank { regionName }
                 }
             }
         }
@@ -246,24 +244,21 @@ class AppointmentDetailsViewModel(
             .ifBlank { textField("status") }
             .ifBlank { "Unknown" }
 
-        val rawPaymentStatus = textField("paymentStatus")
+        val paymentStatusFromTable = fetchPaymentStatus(appointmentId)
+        val rawPaymentStatus = paymentStatusFromTable
             .ifBlank { "Not specified" }
             .replaceFirstChar { it.uppercaseChar() }
 
-        val isReviewed = if (doc.get("reviewed") == true) {
+        val ratingById = db.collection("Rating").document(appointmentId).get().await()
+        val isReviewed = if (ratingById.exists()) {
             true
         } else {
-            val ratingById = db.collection("Rating").document(appointmentId).get().await()
-            if (ratingById.exists()) {
-                true
-            } else {
-                val ratingQuery = db.collection("Rating")
-                    .whereEqualTo("bookingId", appointmentId)
-                    .limit(1)
-                    .get()
-                    .await()
-                !ratingQuery.isEmpty
-            }
+            val ratingQuery = db.collection("Rating")
+                .whereEqualTo("bookingId", appointmentId)
+                .limit(1)
+                .get()
+                .await()
+            !ratingQuery.isEmpty
         }
 
         return BookingDetails(
@@ -279,6 +274,27 @@ class AppointmentDetailsViewModel(
             paymentStatus = rawPaymentStatus,
             reviewed = isReviewed
         )
+    }
+
+    private suspend fun fetchPaymentStatus(bookingId: String): String {
+        val byBookingId = db.collection("Payment")
+            .whereEqualTo("bookingId", bookingId)
+            .limit(1)
+            .get()
+            .await()
+
+        val paymentDoc = byBookingId.documents.firstOrNull()
+            ?: db.collection("Payment")
+                .whereEqualTo("appointmentId", bookingId)
+                .limit(1)
+                .get()
+                .await()
+                .documents
+                .firstOrNull()
+            ?: db.collection("Payment").document(bookingId).get().await().takeIf { it.exists() }
+
+        return paymentDoc?.getString("paymentStatus").orEmpty().trim()
+            .ifBlank { paymentDoc?.getString("status").orEmpty().trim() }
     }
 
     private fun formatBookingDate(date: Date, pattern: String): String {

@@ -95,25 +95,21 @@ class BookedAppointmentsViewModel(
                                 }
 
                                 val businessId = doc.getString("businessId").orEmpty().trim()
-                                var providerName = doc.getString("providerName").orEmpty().trim()
-                                var categoryName = doc.getString("category").orEmpty().trim()
-                                var imageUrl = doc.getString("imageUrl").orEmpty().trim()
+                                var providerName = ""
+                                var categoryName = ""
+                                var imageUrl = ""
 
-                                if (businessId.isNotBlank() && (providerName.isBlank() || categoryName.isBlank())) {
+                                if (businessId.isNotBlank()) {
                                     val businessDoc = db.collection("BusinessDetails")
                                         .document(businessId)
                                         .get()
                                         .await()
                                     if (businessDoc.exists()) {
-                                        if (providerName.isBlank()) {
-                                            providerName = businessDoc.getString("businessName").orEmpty().trim()
-                                        }
-                                        if (categoryName.isBlank()) {
-                                            categoryName = businessDoc.getString("category").orEmpty().trim()
-                                        }
-                                        if (imageUrl.isBlank()) {
-                                            imageUrl = businessDoc.getString("imageUrl").orEmpty().trim()
-                                        }
+                                        providerName = businessDoc.getString("businessName").orEmpty().trim()
+                                        categoryName = businessDoc.getString("category").orEmpty().trim()
+                                        imageUrl = businessDoc.getString("imageUrl")
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?: businessDoc.getString("profileImageUrl").orEmpty().trim()
                                     }
                                 }
 
