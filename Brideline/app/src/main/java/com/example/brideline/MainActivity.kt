@@ -2,7 +2,6 @@ package com.example.brideline
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +46,15 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     "groom" -> {
-                        GroomBudgetNavigation()
+                        GroomNavGraph(
+                            onLogout = {
+                                FirebaseAuth.getInstance().signOut()
+                                role = null
+                            },
+                            budgetContent = { onHome, onProfile ->
+                                GroomWeddingBudget(onHome = onHome, onProfile = onProfile)
+                            },
+                        )
                     }
                     "bride" -> {
                         BrideNavGraph()
@@ -61,22 +68,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Groom-only navigation. Existing auth, bride and provider flows stay unchanged.
+// Budget tab of the groom flow (GroomNavGraph). Existing auth, bride and provider flows stay unchanged.
 @Composable
-private fun GroomBudgetNavigation() {
-    var showBudget by rememberSaveable { mutableStateOf(false) }
-
-    if (!showBudget) {
-        GroomNavGraph(onNavigateBudget = { showBudget = true })
-    } else {
-        val returnHome: () -> Unit = { showBudget = false }
-        BackHandler(onBack = returnHome)
-        GroomWeddingBudget(onHome = returnHome)
-    }
-}
-
-@Composable
-private fun GroomWeddingBudget(onHome: () -> Unit) {
+private fun GroomWeddingBudget(onHome: () -> Unit, onProfile: () -> Unit) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid
     var retry by remember { mutableStateOf(0) }
     var weddingId by remember(uid, retry) { mutableStateOf<String?>(null) }
@@ -119,7 +113,7 @@ private fun GroomWeddingBudget(onHome: () -> Unit) {
             onAllocate = {},
             onEdit = {},
             onHome = onHome,
-            onProfile = {},
+            onProfile = onProfile,
             onAddPayment = {},
             onViewInvoice = { _, _ -> }
         )

@@ -1,9 +1,7 @@
 package com.example.brideline.navigation
 
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -12,27 +10,26 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.brideline.BridelineTab
 import com.example.brideline.GroomHomeRoute
+import com.example.brideline.GroomProfileRoute
 import com.example.brideline.PaymentHistoryRoute
-import com.example.brideline.R
 import com.example.brideline.ReviewsRoute
 
 /**
- * Groom Home -> Payment History -> Reviews.
- * The Budget tab opens the budget pages (Fatimah Albannai). There is no groom Profile screen
- * on main yet, so until MainActivity passes one in, the Profile tab shows a short message.
+ * Groom flow: Home -> Payment History -> Reviews, plus the three bottom tabs
+ * (Home, Budget, Profile). Every tab goes through this one NavHost, so the
+ * system back button always returns to Groom Home before leaving the app.
+ *
+ * The Budget tab shows the budget pages (Fatimah Albannai). MainActivity passes them in
+ * through [budgetContent], so this file doesn't need to know how the wedding is loaded.
  */
 @Composable
 fun GroomNavGraph(
-    onNavigateBudget: () -> Unit,
+    onLogout: () -> Unit,
+    budgetContent: @Composable (onHome: () -> Unit, onProfile: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
     startDestination: String = GroomRouteFunctions.homeRoute(),
-    onNavigateProfile: (() -> Unit)? = null,
 ) {
-    val context = LocalContext.current
-    val openProfile: () -> Unit = onNavigateProfile ?: {
-        Toast.makeText(context, context.getString(R.string.groom_profile_coming_soon), Toast.LENGTH_SHORT).show()
-    }
     val navigateToHomeRoot: () -> Unit = {
         navController.navigate(GroomRouteFunctions.homeRoute()) {
             popUpTo(GroomRouteFunctions.homeRoute()) {
@@ -41,10 +38,21 @@ fun GroomNavGraph(
             launchSingleTop = true
         }
     }
+    // Budget and Profile sit right above Home, so switching tabs never piles up screens.
+    val openTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(GroomRouteFunctions.homeRoute()) {
+                inclusive = false
+            }
+            launchSingleTop = true
+        }
+    }
+    val openBudget: () -> Unit = { openTab(GroomRouteFunctions.budgetRoute()) }
+    val openProfile: () -> Unit = { openTab(GroomRouteFunctions.profileRoute()) }
     val onTabSelected: (BridelineTab) -> Unit = { tab ->
         when (tab) {
             BridelineTab.Home -> navigateToHomeRoot()
-            BridelineTab.Budget -> onNavigateBudget()
+            BridelineTab.Budget -> openBudget()
             BridelineTab.Profile -> openProfile()
         }
     }
@@ -62,11 +70,11 @@ fun GroomNavGraph(
         composable(route = GroomRoute.Home.route) {
             GroomHomeRoute(
                 onPaymentHistoryClick = openPaymentHistory,
-                // Due dates and invoices are part of the budget pages for now.
-                onDueDatesClick = onNavigateBudget,
-                onInvoicesClick = onNavigateBudget,
+                // Due dates and invoices are part of the budget pages.
+                onDueDatesClick = openBudget,
+                onInvoicesClick = openBudget,
                 onTabSelected = onTabSelected,
-                onBudgetClick = onNavigateBudget,
+                onBudgetClick = openBudget,
             )
         }
 
@@ -93,6 +101,18 @@ fun GroomNavGraph(
             ReviewsRoute(
                 businessId = backStackEntry.arguments?.getString("businessId").orEmpty(),
                 onBackClick = { navController.popBackStack() },
+                onTabSelected = onTabSelected,
+            )
+        }
+
+        composable(route = GroomRoute.Budget.route) {
+            budgetContent(navigateToHomeRoot, openProfile)
+        }
+
+        composable(route = GroomRoute.Profile.route) {
+            GroomProfileRoute(
+                onBackClick = navigateToHomeRoot,
+                onLogout = onLogout,
                 onTabSelected = onTabSelected,
             )
         }
