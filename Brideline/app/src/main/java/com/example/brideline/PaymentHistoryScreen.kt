@@ -115,7 +115,7 @@ fun PaymentHistoryScreen(
             val contentModifier = Modifier.padding(innerPadding)
             when {
                 state.isLoading -> GroomLoading(contentModifier)
-                state.error != null -> GroomErrorState(GroomErrorMessage(state.error), onRetryClick, contentModifier)
+                state.error != null -> GroomErrorState(GroomErrorMessage(state.error, state.errorMessage), onRetryClick, contentModifier)
                 else -> PaymentHistoryList(state, onQueryChange, onFilterChange, onSortClick, onPaymentClick, onFilterIconClick, contentModifier)
             }
         }

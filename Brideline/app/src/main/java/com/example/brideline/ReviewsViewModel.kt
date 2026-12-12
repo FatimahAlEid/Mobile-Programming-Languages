@@ -16,6 +16,8 @@ data class ReviewsUiState(
     val providerName: String = "",
     val isLoading: Boolean = true,
     val failed: Boolean = false,
+    /** Message from the team's ErrorHandler (no internet, permission...); empty = use the default text. */
+    val errorMessage: String = "",
     val reviews: List<ProviderReview> = emptyList(),
     /** True = most recent first, false = highest rated first. */
     val mostRecentFirst: Boolean = true,
@@ -65,7 +67,7 @@ class ReviewsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, failed = true) }
+                _uiState.update { it.copy(isLoading = false, failed = true, errorMessage = ErrorHandler.getMessage(e, "")) }
             }
         }
     }

@@ -212,13 +212,18 @@ class GroomRepository(
         return WeddingPayment(
             id = id,
             businessId = booking.getString("businessId").orEmpty(),
-            providerName = booking.getString("providerName").orEmpty().trim()
-                .ifBlank { business?.getString("businessName").orEmpty().trim() },
-            category = booking.getString("category").orEmpty().trim()
-                .ifBlank { business?.getString("category").orEmpty().trim() },
+            // BusinessDetails first, then the copy on the booking (same order as BookedAppointmentsViewModel).
+            providerName = (business?.get("businessName") as? String).orEmpty().trim()
+                .ifBlank { (booking.get("providerName") as? String).orEmpty().trim() },
+            category = (business?.get("category") as? String).orEmpty().trim()
+                .ifBlank { (booking.get("category") as? String).orEmpty().trim() },
             title = getString("title").orEmpty().trim(),
             amount = get("amount").asAmountOrNull() ?: 0.0,
-            status = parseStatus(getString("status")),
+            // Payment.paymentStatus first, then Payment.status (same order as AppointmentDetailsViewModel).
+            status = parseStatus(
+                (get("paymentStatus") as? String).orEmpty().trim()
+                    .ifBlank { (get("status") as? String).orEmpty() }
+            ),
             bookingCancelled = isCancelled(bookingStatus),
             dueDate = get("dueDate").asDate(),
             paidDate = get("paidAt").asDate(),

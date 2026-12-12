@@ -16,6 +16,8 @@ enum class PaymentFilter { ALL, COMPLETED, CANCELED }
 data class PaymentHistoryUiState(
     val isLoading: Boolean = true,
     val error: GroomLoadError? = null,
+    /** Message from the team's ErrorHandler (no internet, permission...); empty = use the default text. */
+    val errorMessage: String = "",
     val payments: List<WeddingPayment> = emptyList(),
     val query: String = "",
     val filter: PaymentFilter = PaymentFilter.ALL,
@@ -83,7 +85,9 @@ class PaymentHistoryViewModel(
             } catch (e: WeddingNotLinkedException) {
                 _uiState.update { it.copy(isLoading = false, error = GroomLoadError.NOT_LINKED) }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = GroomLoadError.FAILED) }
+                _uiState.update {
+                    it.copy(isLoading = false, error = GroomLoadError.FAILED, errorMessage = ErrorHandler.getMessage(e, ""))
+                }
             }
         }
     }

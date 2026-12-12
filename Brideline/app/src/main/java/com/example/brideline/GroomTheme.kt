@@ -46,7 +46,7 @@ internal val GroomRose = Color(0xFFD2647D)        // primary
 internal val GroomRoseText = Color(0xFFDE878D)    // "Bride Line . Groom", "Welcome back", "See all"
 internal val GroomPinkCard = Color(0xFFEDBEC6)    // selected tile, upcoming card, search bar
 internal val GroomPinkLight = Color(0xFFFADDE2)   // tiles
-internal val GroomCanvas = Color(0xFFEDEEF3)      // screen background
+internal val GroomCanvas = Color(0xFFECEDF3)      // screen background (same as the team pages and bottom bars)
 internal val GroomPlum = Color(0xFF51383D)        // main text
 internal val GroomGrey = Color(0xFF565656)        // secondary text
 internal val GroomChipBg = Color(0xFFF8EDEF)      // unselected chip, rating track
@@ -82,13 +82,16 @@ internal fun groomDate(date: Date): String = SimpleDateFormat("d MMM yyyy", Loca
 internal fun groomDatePadded(date: Date): String = SimpleDateFormat("dd MMM yyyy", Locale.US).format(date)
 
 @Composable
-internal fun GroomErrorMessage(error: GroomLoadError): String = stringResource(
-    when (error) {
-        GroomLoadError.NOT_SIGNED_IN -> R.string.groom_error_not_signed_in
-        GroomLoadError.NOT_LINKED -> R.string.groom_error_not_linked
-        GroomLoadError.FAILED -> R.string.groom_error_failed
-    }
-)
+internal fun GroomErrorMessage(error: GroomLoadError, detail: String = ""): String {
+    if (error == GroomLoadError.FAILED && detail.isNotBlank()) return detail
+    return stringResource(
+        when (error) {
+            GroomLoadError.NOT_SIGNED_IN -> R.string.groom_error_not_signed_in
+            GroomLoadError.NOT_LINKED -> R.string.groom_error_not_linked
+            GroomLoadError.FAILED -> R.string.groom_error_failed
+        }
+    )
+}
 
 @Composable
 internal fun GroomLoading(modifier: Modifier = Modifier) {

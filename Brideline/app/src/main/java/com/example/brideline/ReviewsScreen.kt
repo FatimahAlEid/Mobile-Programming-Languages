@@ -85,7 +85,11 @@ fun ReviewsScreen(
             val contentModifier = Modifier.padding(innerPadding)
             when {
                 state.isLoading -> GroomLoading(contentModifier)
-                state.failed -> GroomErrorState(stringResource(R.string.reviews_error_failed), onRetryClick, contentModifier)
+                state.failed -> GroomErrorState(
+                    state.errorMessage.ifBlank { stringResource(R.string.reviews_error_failed) },
+                    onRetryClick,
+                    contentModifier,
+                )
                 else -> ReviewsList(state, onSortClick, contentModifier)
             }
         }

@@ -20,6 +20,8 @@ data class UpcomingPayment(val title: String, val providerName: String, val due:
 data class GroomHomeUiState(
     val isLoading: Boolean = true,
     val error: GroomLoadError? = null,
+    /** Message from the team's ErrorHandler (no internet, permission...); empty = use the default text. */
+    val errorMessage: String = "",
     val groomName: String = "",
     val weddingDate: Date? = null,
     val totalBudget: Double = 0.0,
@@ -72,7 +74,9 @@ class GroomHomeViewModel(
             } catch (e: WeddingNotLinkedException) {
                 _uiState.update { it.copy(isLoading = false, error = GroomLoadError.NOT_LINKED) }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = GroomLoadError.FAILED) }
+                _uiState.update {
+                    it.copy(isLoading = false, error = GroomLoadError.FAILED, errorMessage = ErrorHandler.getMessage(e, ""))
+                }
             }
         }
     }
