@@ -10,7 +10,6 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.Color
 
 private val DarkColorScheme = darkColorScheme(
     primary = Purple80,
@@ -57,4 +56,27 @@ fun BridelineTheme(
         content = content
     )
 }
+private val LightColorScheme = lightColorScheme(
+    primary = PrimaryPink,
+    secondary = AccentPink,
+    tertiary = AccentPink,
+    background = BackgroundSoft,
+    surface = CardWhite,
+    onPrimary = Color.White,
+    onSecondary = TextPrimary,
+    onBackground = TextPrimary,
+    onSurface = TextPrimary,
+    primaryContainer = AccentPink,
+    onPrimaryContainer = TextPrimary
+)
 
+@Composable
+fun PrideTheme(
+    content: @Composable () -> Unit
+) {
+    MaterialTheme(
+        colorScheme = LightColorScheme,
+        typography = Typography,
+        content = content
+    )
+}

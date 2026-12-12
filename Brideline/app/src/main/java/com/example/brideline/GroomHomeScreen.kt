@@ -90,15 +90,16 @@ fun GroomHomeScreen(
     onPaymentHistory: () -> Unit = {},
     onDueDates: () -> Unit = {},
     onInvoices: () -> Unit = {},
+    onBudget: () -> Unit = {},
 ) {
     MaterialTheme(colorScheme = HomeColors) {
-        GroomHomeBody(sampleGroomHome, onPaymentHistory, onDueDates, onInvoices)
+        GroomHomeBody(sampleGroomHome, onPaymentHistory, onDueDates, onInvoices, onBudget)
     }
 }
 
 @Composable
-private fun GroomHomeBody(data: GroomHomeInfo, onPaymentHistory: () -> Unit, onDueDates: () -> Unit, onInvoices: () -> Unit) {
-    Scaffold(containerColor = Canvas, bottomBar = { HomeBottomBar() }) { innerPadding ->
+private fun GroomHomeBody(data: GroomHomeInfo, onPaymentHistory: () -> Unit, onDueDates: () -> Unit, onInvoices: () -> Unit, onBudget: () -> Unit = {}) {
+    Scaffold(containerColor = Canvas, bottomBar = { HomeBottomBar(onBudget) }) { innerPadding ->
         Column(
             Modifier
                 .fillMaxSize()
@@ -136,7 +137,7 @@ private fun GroomHomeBody(data: GroomHomeInfo, onPaymentHistory: () -> Unit, onD
                 OverviewTile("📄", "Remaining", homeSar(data.remaining), Modifier.weight(1f))
             }
 
-            HomeSectionTitle("Upcoming Appointments")
+            HomeSectionTitle("Upcoming Payments")
             val up = data.upcoming
             if (up == null) {
                 Text("No upcoming payments 🎉", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -204,13 +205,14 @@ private fun OverviewTile(icon: String, label: String, value: String, modifier: M
 
 /** Groom bottom bar: Home (selected), Budget, Profile. */
 @Composable
-private fun HomeBottomBar() {
+private fun HomeBottomBar(onBudget: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Canvas)) {
         HorizontalDivider(color = PinkCard)
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
             listOf("⌂" to "Home", "▤" to "Budget", "👤" to "Profile").forEachIndexed { i, (icon, label) ->
                 Column(
-                    Modifier.size(64.dp).clip(CircleShape).background(if (i == 0) PinkCard else Color.Transparent),
+                    Modifier.size(64.dp).clip(CircleShape).background(if (i == 0) PinkCard else Color.Transparent)
+                        .then(if (i == 1) Modifier.clickable(onClick = onBudget) else Modifier),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {

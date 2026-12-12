@@ -24,16 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.brideline.ui.BridelineServicesBottomBar
 import com.example.brideline.ui.ServicesNavTab
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private val ReviewRose = Color(0xFFD2647D)
 private val ReviewBlush = Color(0xFFEDBEC8)
@@ -43,20 +33,6 @@ private val ReviewBackground = Color(0xFFECEDF3)
 private val ReviewFont = FontFamily(
     Font(R.font.archivo_semibold, FontWeight.SemiBold)
 )
-
-private fun DocumentSnapshot.extractFormattedDate(vararg fieldNames: String): String {
-    val formatter = SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH)
-    for (field in fieldNames) {
-        val raw = get(field) ?: continue
-        when (raw) {
-            is Timestamp -> return formatter.format(raw.toDate())
-            is Date -> return formatter.format(raw)
-            is Long -> return formatter.format(Date(raw))
-            is String -> if (raw.isNotBlank()) return raw.trim()
-        }
-    }
-    return ""
-}
 
 @Composable
 fun LeaveReviewScreen(
@@ -68,60 +44,23 @@ fun LeaveReviewScreen(
     onHome: () -> Unit = {},
     onServices: () -> Unit = {},
     onProfile: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isPreview: Boolean = LocalInspectionMode.current,
+    viewModel: LeaveReviewViewModel = remember(weddingId, appointmentId, providerName, isPreview) {
+        LeaveReviewViewModel(
+            weddingId = weddingId,
+            appointmentId = appointmentId,
+            initialProviderName = providerName,
+            isPreview = isPreview
+        )
+    }
 ) {
-    val isPreview = LocalInspectionMode.current
+    val uiState by viewModel.uiState.collectAsState()
     var rating by rememberSaveable(appointmentId) { mutableIntStateOf(0) }
     var reviewText by rememberSaveable(appointmentId) { mutableStateOf("") }
-    var submitting by remember(appointmentId) { mutableStateOf(false) }
-    var error by remember(appointmentId) { mutableStateOf<String?>(null) }
-    var previewSubmittedNotice by remember(appointmentId) { mutableStateOf(false) }
+    var submittedSuccess by rememberSaveable(appointmentId) { mutableStateOf(false) }
 
-    var displayProvider by remember(appointmentId, providerName) {
-        mutableStateOf(providerName.ifBlank { "Service Provider" })
-    }
-    var category by remember(appointmentId) {
-        mutableStateOf(if (isPreview) "Florist" else "")
-    }
-    var region by remember(appointmentId) {
-        mutableStateOf(if (isPreview) "Eastern Province" else "")
-    }
-    var completedDateText by remember(appointmentId) {
-        mutableStateOf(if (isPreview) "05 Oct 2026" else "")
-    }
-
-    val scope = rememberCoroutineScope()
-
-    DisposableEffect(appointmentId, isPreview) {
-        val listener = if (isPreview || appointmentId.isBlank()) {
-            null
-        } else {
-            FirebaseFirestore.getInstance()
-                .collection("bookings")
-                .document(appointmentId)
-                .addSnapshotListener { doc, _ ->
-                    if (doc != null && doc.exists()) {
-                        val fetchedProvider = doc.getString("providerName").orEmpty().trim()
-                        if (fetchedProvider.isNotBlank()) {
-                            displayProvider = fetchedProvider
-                        }
-                        category = doc.getString("category").orEmpty().trim()
-                        region = doc.getString("region").orEmpty().trim()
-                        completedDateText = doc.extractFormattedDate(
-                            "scheduledDate",
-                            "completedDate",
-                            "date",
-                            "appointmentDate",
-                            "createdAt"
-                        )
-                    }
-                }
-        }
-
-        onDispose { listener?.remove() }
-    }
-
-    val displayedDate = completedDateText.ifBlank { "05 Oct 2026" }
+    val displayedDate = uiState.completedDateText.ifBlank { "05 Oct 2026" }
 
     Column(
         modifier
@@ -169,24 +108,24 @@ fun LeaveReviewScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ReviewText(
-                            text = displayProvider,
+                            text = uiState.displayProvider,
                             size = 20,
                             modifier = Modifier.weight(1f)
                         )
-                        if (category.isNotBlank()) {
+                        if (uiState.category.isNotBlank()) {
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = category,
+                                text = uiState.category,
                                 color = ReviewInk,
                                 fontSize = 14.sp
                             )
                         }
                     }
 
-                    if (region.isNotBlank()) {
+                    if (uiState.region.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = region,
+                            text = uiState.region,
                             color = ReviewMuted,
                             fontSize = 14.sp
                         )
@@ -220,11 +159,11 @@ fun LeaveReviewScreen(
                 ) {
                     (1..5).forEach { star ->
                         IconButton(
-                            enabled = !submitting,
+                            enabled = !uiState.isSubmitting,
                             onClick = {
                                 rating = star
-                                error = null
-                                previewSubmittedNotice = false
+                                submittedSuccess = false
+                                viewModel.clearNotices()
                             }
                         ) {
                             Icon(
@@ -247,9 +186,10 @@ fun LeaveReviewScreen(
                 value = reviewText,
                 onValueChange = {
                     reviewText = it
-                    previewSubmittedNotice = false
+                    submittedSuccess = false
+                    viewModel.clearNotices()
                 },
-                enabled = !submitting,
+                enabled = !uiState.isSubmitting,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(170.dp),
@@ -269,96 +209,44 @@ fun LeaveReviewScreen(
             Spacer(Modifier.height(8.dp))
             Text("Your review helps other couples.", color = ReviewMuted, fontSize = 12.sp)
 
-            error?.let {
+            uiState.error?.let {
                 Spacer(Modifier.height(12.dp))
                 Text(it, color = ReviewRose, fontSize = 14.sp)
             }
 
-            if (previewSubmittedNotice) {
+            if (submittedSuccess || uiState.previewSubmittedNotice) {
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Preview: Review submitted ($rating/5).",
+                    text = "Your review has been submitted successfully.",
                     color = Color(0xFF406747),
-                    fontSize = 13.sp
+                    fontFamily = ReviewFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
                 )
             }
 
             Spacer(Modifier.height(24.dp))
 
             Button(
-                enabled = !submitting,
+                enabled = !uiState.isSubmitting,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = ReviewRose),
                 onClick = {
-                    if (submitting) return@Button
-                    if (rating == 0) {
-                        error = "Please select a rating."
-                        return@Button
-                    }
-
-                    val selectedRating = rating
-                    val comment = reviewText.trim()
-                    error = null
-
-                    if (isPreview) {
-                        previewSubmittedNotice = true
-                        onReviewSubmitted()
-                        return@Button
-                    }
-
-                    submitting = true
-
-                    scope.launch {
-                        try {
-                            val db = FirebaseFirestore.getInstance()
-                            val bookingRef = db.collection("bookings").document(appointmentId)
-                            val reviewRef = db.collection("reviews").document()
-
-                            db.runTransaction { transaction ->
-                                val booking = transaction.get(bookingRef)
-                                check(booking.exists() && booking.getString("weddingId") == weddingId) {
-                                    "Appointment not found for this wedding."
-                                }
-                                check(
-                                    booking.getString("status").orEmpty().trim()
-                                        .equals("completed", ignoreCase = true)
-                                ) {
-                                    "You can review a completed appointment."
-                                }
-                                check(booking.getBoolean("reviewed") != true) {
-                                    "This appointment already has a review."
-                                }
-
-                                val review = mapOf(
-                                    "weddingId" to weddingId,
-                                    "bookingId" to appointmentId,
-                                    "providerName" to booking.getString("providerName")
-                                        .orEmpty().ifBlank { displayProvider },
-                                    "rating" to selectedRating,
-                                    "review" to comment,
-                                    "createdAt" to FieldValue.serverTimestamp()
-                                )
-
-                                transaction.set(reviewRef, review)
-                                transaction.update(bookingRef, "reviewed", true)
-                                Unit
-                            }.await()
-
-                            onReviewSubmitted()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            error = e.localizedMessage ?: "Could not submit your review."
-                        } finally {
-                            submitting = false
+                    viewModel.submitReview(
+                        rating = rating,
+                        reviewText = reviewText,
+                        onReviewSubmitted = {
+                            rating = 0
+                            reviewText = ""
+                            submittedSuccess = true
                         }
-                    }
+                    )
                 }
             ) {
-                if (submitting) {
+                if (uiState.isSubmitting) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(22.dp),
                         color = Color.White,

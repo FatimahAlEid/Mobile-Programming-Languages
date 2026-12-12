@@ -21,14 +21,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -73,6 +73,7 @@ fun LoginScreen(
     onCreateAccountClick: () -> Unit = {},
     isLoading: Boolean = false,
     errorMessage: String? = null,
+    onDismissError: () -> Unit = {},
     logoPainter: Painter? = null
 ) {
     var isPasswordVisible by rememberSaveable {
@@ -94,6 +95,39 @@ fun LoginScreen(
         unfocusedTextColor = DarkTextColor,
         cursorColor = PrimaryRoseColor
     )
+
+    if (!errorMessage.isNullOrBlank()) {
+        AlertDialog(
+            onDismissRequest = onDismissError,
+            shape = RoundedCornerShape(20.dp),
+            containerColor = Color.White,
+            title = {
+                Text(
+                    text = "Notice",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryRoseColor
+                )
+            },
+            text = {
+                Text(
+                    text = errorMessage,
+                    fontSize = 14.sp,
+                    color = DarkTextColor
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = onDismissError) {
+                    Text(
+                        text = "OK",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryRoseColor
+                    )
+                }
+            }
+        )
+    }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -138,25 +172,6 @@ fun LoginScreen(
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
-
-                    if (errorMessage != null) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 16.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = ErrorBackgroundColor
-                            )
-                        ) {
-                            Text(
-                                text = errorMessage,
-                                color = PrimaryRoseColor,
-                                fontSize = 14.sp,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                    }
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
