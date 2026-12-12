@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
+import com.example.brideline.ui.BridelineBottomBar
+import com.example.brideline.ui.BridelineNavTab
 import com.example.brideline.ui.BridelineServicesBottomBar
 import com.example.brideline.ui.ServicesNavTab
 import kotlinx.coroutines.CancellationException
@@ -79,6 +81,7 @@ fun ChatScreen(
     onHome: () -> Unit = {},
     onServices: () -> Unit = {},
     onProfile: () -> Unit = {},
+    providerMode: Boolean = false,
     viewModel: ChatViewModel = remember(appointmentId) {
         ChatViewModel(appointmentId)
     }
@@ -87,6 +90,8 @@ fun ChatScreen(
 
     ChatScreenContent(
         providerName = uiState.providerName,
+        chatSubtitle = uiState.chatSubtitle,
+        providerMode = providerMode,
         providerImageUrl = uiState.providerImageUrl,
         currentUserPhotoUrl = uiState.currentUserPhotoUrl,
         currentUserId = uiState.currentUserId,
@@ -107,6 +112,8 @@ fun ChatScreen(
 @Composable
 private fun ChatScreenContent(
     providerName: String,
+    chatSubtitle: String,
+    providerMode: Boolean,
     providerImageUrl: String?,
     currentUserPhotoUrl: String?,
     currentUserId: String?,
@@ -275,7 +282,7 @@ private fun ChatScreenContent(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "Chat with service provider",
+                    text = chatSubtitle,
                     color = ChatMuted,
                     fontSize = 12.sp
                 )
@@ -509,16 +516,29 @@ private fun ChatScreenContent(
             }
         }
 
-        BridelineServicesBottomBar(
-            selectedTab = ServicesNavTab.Services,
-            onTabSelected = { tab ->
-                when (tab) {
-                    ServicesNavTab.Home -> onHome()
-                    ServicesNavTab.Services -> onServices()
-                    ServicesNavTab.Profile -> onProfile()
+        if (providerMode) {
+            BridelineBottomBar(
+                selectedTab = BridelineNavTab.Home,
+                onTabSelected = { tab ->
+                    when (tab) {
+                        BridelineNavTab.Home -> onHome()
+                        BridelineNavTab.Calendar -> onServices()
+                        BridelineNavTab.Profile -> onProfile()
+                    }
                 }
-            }
-        )
+            )
+        } else {
+            BridelineServicesBottomBar(
+                selectedTab = ServicesNavTab.Services,
+                onTabSelected = { tab ->
+                    when (tab) {
+                        ServicesNavTab.Home -> onHome()
+                        ServicesNavTab.Services -> onServices()
+                        ServicesNavTab.Profile -> onProfile()
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -980,6 +1000,8 @@ private fun ChatScreenPreview() {
     MaterialTheme {
         ChatScreenContent(
             providerName = "Rose Studio",
+            chatSubtitle = "Chat with service provider",
+            providerMode = false,
             providerImageUrl = null,
             currentUserPhotoUrl = null,
             currentUserId = "customer",
