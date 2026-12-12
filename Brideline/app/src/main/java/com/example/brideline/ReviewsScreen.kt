@@ -1,214 +1,247 @@
 package com.example.brideline
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.SimpleDateFormat
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.brideline.ui.BridelineServicesBottomBar
+import com.example.brideline.ui.ServicesNavTab
 import java.util.Calendar
 import java.util.Date
-import java.util.Locale
 
 /*
- * Brideline — View Reviews (wireframe "provider_reviews", Milestone 2)
- * Reads (Milestone 3-A): BusinessDetails.businessName,
- * Rating.stars / review / reviewDate / reviewerId (+ User.fullName of the reviewer).
- * Self-contained: colours, sample data and components are all in this file.
+ * Brideline — Reviews (Figma frame "Reviews")
+ * ReviewsRoute owns the state through ReviewsViewModel; ReviewsScreen only draws it.
+ * Data: BusinessDetails.businessName and the Rating documents of that business.
  */
 
-// ---------------- Colours (sampled from the Milestone 2 wireframes) ----------------
-private val Rose = Color(0xFFD2647D)
-private val PinkCard = Color(0xFFEDBEC6)
-private val Canvas = Color(0xFFEDEEF3)
-private val Plum = Color(0xFF3E2A30)
-
-private val ReviewColors = lightColorScheme(
-    primary = Rose, onPrimary = Color.White, background = Canvas, onBackground = Plum,
-    surface = Color.White, onSurface = Plum, onSurfaceVariant = Color(0xFF7A6A6E),
-)
-
-// ---------------- Data ----------------
-private data class ProviderReview(val id: String, val reviewer: String, val stars: Int, val text: String, val date: Date)
-
-private data class ProviderReviewList(val providerName: String, val reviews: List<ProviderReview>) {
-    val average get() = if (reviews.isEmpty()) 0.0 else reviews.map { it.stars }.average()
-    fun share(stars: Int) = if (reviews.isEmpty()) 0f else reviews.count { it.stars == stars }.toFloat() / reviews.size
+@Composable
+fun ReviewsRoute(
+    businessId: String,
+    onBackClick: () -> Unit,
+    onTabSelected: (ServicesNavTab) -> Unit,
+    viewModel: ReviewsViewModel = viewModel(key = "reviews_$businessId", factory = ReviewsViewModel.Factory(businessId)),
+) {
+    val state by viewModel.uiState.collectAsState()
+    ReviewsScreen(
+        state = state,
+        onBackClick = onBackClick,
+        onRetryClick = viewModel::load,
+        onSortClick = viewModel::onSortClick,
+        onTabSelected = onTabSelected,
+    )
 }
 
-private fun reviewDate(y: Int, m: Int, d: Int): Date = Calendar.getInstance().apply { set(y, m - 1, d, 18, 0, 0) }.time
+@Composable
+fun ReviewsScreen(
+    state: ReviewsUiState,
+    onBackClick: () -> Unit,
+    onRetryClick: () -> Unit,
+    onSortClick: () -> Unit,
+    onTabSelected: (ServicesNavTab) -> Unit,
+) {
+    GroomTheme {
+        Scaffold(
+            containerColor = GroomCanvas,
+            topBar = { GroomTopBar(stringResource(R.string.reviews_title), onBackClick) },
+            // The team's Home / Services / Profile bar, as in the Figma frame.
+            bottomBar = { BridelineServicesBottomBar(selectedTab = ServicesNavTab.Services, onTabSelected = onTabSelected) },
+        ) { innerPadding ->
+            val contentModifier = Modifier.padding(innerPadding)
+            when {
+                state.isLoading -> GroomLoading(contentModifier)
+                state.failed -> GroomErrorState(
+                    state.errorMessage.ifBlank { stringResource(R.string.reviews_error_failed) },
+                    onRetryClick,
+                    contentModifier,
+                )
+                else -> ReviewsList(state, onSortClick, contentModifier)
+            }
+        }
+    }
+}
 
-private val sampleReviews = ProviderReviewList(
-    "Rose Land",
-    listOf(
-        ProviderReview("b1", "Sara A.", 5, "Beautiful flowers and excellent service.", reviewDate(2026, 9, 15)),
-        ProviderReview("b2", "Noura M.", 5, "The arrangements were elegant and exactly what I wanted.", reviewDate(2026, 9, 2)),
-        ProviderReview("b3", "Layan H.", 4, "Lovely flowers and good communication.", reviewDate(2026, 8, 20)),
+@Composable
+private fun ReviewsList(state: ReviewsUiState, onSortClick: () -> Unit, modifier: Modifier) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { RatingSummaryCard(state) }
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.reviews_customer_reviews),
+                    style = TextStyle(fontFamily = GroomFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 20.sp, color = GroomPlum),
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                SortControl(
+                    stringResource(if (state.mostRecentFirst) R.string.reviews_sort_recent else R.string.reviews_sort_highest),
+                    onSortClick,
+                )
+            }
+        }
+        if (state.reviews.isEmpty()) {
+            item {
+                Text(
+                    stringResource(R.string.reviews_empty),
+                    Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    color = GroomGrey, textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            items(state.sorted, key = { it.id }) { ReviewCard(it) }
+        }
+    }
+}
+
+@Composable
+private fun RatingSummaryCard(state: ReviewsUiState) {
+    val summaryColor = Color(0xFFEDBEC8)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(summaryColor)
+            .border(1.dp, summaryColor, RoundedCornerShape(18.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            val bigText = TextStyle(fontFamily = GroomFont, fontWeight = FontWeight.SemiBold, fontSize = 23.sp, lineHeight = 28.sp, color = GroomPlum)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(state.providerName, style = bigText, modifier = Modifier.weight(1f).semantics { heading() })
+                if (state.reviews.isNotEmpty()) {
+                    Text(stringResource(R.string.reviews_average, state.average), style = bigText)
+                }
+            }
+            Text(
+                pluralStringResource(R.plurals.reviews_based_on, state.reviews.size, state.reviews.size),
+                style = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, color = GroomGrey),
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (stars in 5 downTo 1) {
+                BreakdownRow(stars, state.share(stars), state.percent(stars))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BreakdownRow(stars: Int, share: Float, percent: Int) {
+    val description = stringResource(R.string.reviews_breakdown_description, stars, percent)
+    Row(
+        Modifier.fillMaxWidth().height(16.dp).clearAndSetSemantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(stringResource(R.string.reviews_star_label, stars), style = TextStyle(fontSize = 12.sp, color = GroomPlum), modifier = Modifier.width(28.dp))
+        Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(14.dp)).background(GroomChipBg)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(share).clip(RoundedCornerShape(14.dp)).background(GroomRose))
+        }
+        Text(
+            stringResource(R.string.reviews_percent, percent),
+            style = TextStyle(fontSize = 12.sp, color = GroomPlum, textAlign = TextAlign.End),
+            modifier = Modifier.width(36.dp),
+        )
+    }
+}
+
+@Composable
+private fun ReviewCard(review: ProviderReview) {
+    val starsDescription = stringResource(R.string.reviews_stars_description, review.stars)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 116.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                review.reviewerName.ifBlank { stringResource(R.string.reviews_reviewer_fallback) },
+                style = TextStyle(fontFamily = GroomFont, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp, color = GroomPlum),
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "★".repeat(review.stars) + "☆".repeat(5 - review.stars),
+                style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = GroomRose),
+                modifier = Modifier.semantics { contentDescription = starsDescription },
+            )
+        }
+        if (review.text.isNotBlank()) {
+            Text(
+                stringResource(R.string.reviews_quote, review.text),
+                style = TextStyle(fontSize = 14.sp, lineHeight = 22.sp, color = GroomGrey),
+            )
+        }
+        review.date?.let {
+            Text(groomDatePadded(it), style = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, color = GroomGrey))
+        }
+    }
+}
+
+// ---------------- Previews (sample data only, never used by the app) ----------------
+private fun previewDate(y: Int, m: Int, d: Int): Date = Calendar.getInstance().apply { set(y, m - 1, d, 18, 0, 0) }.time
+
+private val previewState = ReviewsUiState(
+    providerName = "Rose Land",
+    isLoading = false,
+    reviews = listOf(
+        ProviderReview("r1", "Sara A.", 5, "Beautiful flowers and excellent service.", previewDate(2026, 9, 15)),
+        ProviderReview("r2", "Noura M.", 5, "The arrangements were elegant and exactly what I wanted.", previewDate(2026, 9, 2)),
+        ProviderReview("r3", "Layan H.", 4, "Lovely flowers and good communication.", previewDate(2026, 8, 20)),
     ),
 )
 
-// ---------------- Screen ----------------
-/**
- * View Reviews for a service provider.
- * @param onBack go back to the previous screen
- */
 @Composable
-fun ReviewsScreen(onBack: () -> Unit = {}) {
-    MaterialTheme(colorScheme = ReviewColors) {
-        ReviewsBody(sampleReviews, onBack)
-    }
+private fun ReviewsPreview(state: ReviewsUiState) {
+    ReviewsScreen(state, onBackClick = {}, onRetryClick = {}, onSortClick = {}, onTabSelected = {})
 }
 
+@Preview(showBackground = true, name = "Reviews", widthDp = 402, heightDp = 874)
 @Composable
-private fun ReviewsBody(data: ProviderReviewList, onBack: () -> Unit) {
-    var newestFirst by rememberSaveable { mutableStateOf(true) }
-    val reviews = if (newestFirst) data.reviews.sortedByDescending { it.date } else data.reviews.sortedByDescending { it.stars }
+private fun ReviewsScreenPreview() = ReviewsPreview(previewState)
 
-    Scaffold(
-        containerColor = Canvas,
-        topBar = {
-            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) { Text("←", fontSize = 22.sp, color = Plum) }
-                Text("Reviews", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Plum)
-            }
-        },
-        bottomBar = { ReviewsBottomBar() },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item { RatingSummaryCard(data) }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Customer Reviews", color = Plum, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text(
-                        "Sort by: ${if (newestFirst) "Most Recent" else "Highest Rated"} ▾", color = Plum, style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.clickable { newestFirst = !newestFirst },
-                    )
-                }
-            }
-            if (reviews.isEmpty()) {
-                item {
-                    Text("No reviews yet", Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                }
-            } else {
-                items(reviews, key = { it.id }) { ReviewItemCard(it) }
-            }
-        }
-    }
-}
-
+@Preview(showBackground = true, name = "Reviews – none yet", widthDp = 402, heightDp = 874)
 @Composable
-private fun RatingSummaryCard(data: ProviderReviewList) {
-    Column(
-        Modifier.fillMaxWidth().shadow(3.dp, RoundedCornerShape(12.dp))
-            .background(PinkCard, RoundedCornerShape(12.dp)).padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(data.providerName, color = Plum, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(String.format(Locale.US, "%.1f ★", data.average), color = Plum, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Text("Based on ${data.reviews.size} reviews", color = Plum, style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(12.dp))
-        for (stars in 5 downTo 1) {
-            val share = data.share(stars)
-            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("$stars ★", color = Plum, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(32.dp))
-                LinearProgressIndicator(
-                    progress = { share }, color = Rose, trackColor = Color.White,
-                    strokeCap = StrokeCap.Round, drawStopIndicator = {},
-                    modifier = Modifier.weight(1f).height(6.dp),
-                )
-                Text("${Math.round(share * 100)}%", color = Plum, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 12.dp).width(36.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReviewItemCard(r: ProviderReview) {
-    Column(
-        Modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(12.dp))
-            .background(Color.White, RoundedCornerShape(12.dp)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(r.reviewer, color = Plum, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text("★".repeat(r.stars) + "☆".repeat(5 - r.stars), color = Rose, fontSize = 14.sp, letterSpacing = 1.sp)
-        }
-        Text("“${r.text}”", color = Plum, style = MaterialTheme.typography.bodyMedium)
-        Text(SimpleDateFormat("dd MMM yyyy", Locale.US).format(r.date), color = Plum, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-/** Bottom bar from the wireframe: Home, Services (selected), Profile. */
-@Composable
-private fun ReviewsBottomBar() {
-    Column(Modifier.fillMaxWidth().background(Canvas)) {
-        HorizontalDivider(color = PinkCard)
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
-            listOf("⌂" to "Home", "▤" to "Services", "👤" to "Profile").forEachIndexed { i, (icon, label) ->
-                Column(
-                    Modifier.size(64.dp).clip(CircleShape).background(if (i == 1) PinkCard else Color.Transparent),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(icon, fontSize = 20.sp, color = Plum)
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = Plum)
-                }
-            }
-        }
-    }
-}
-
-// ---------------- Previews ----------------
-@Preview(showBackground = true, name = "View Reviews", heightDp = 800)
-@Composable
-private fun ReviewsScreenPreview() {
-    ReviewsScreen()
-}
-
-@Preview(showBackground = true, name = "View Reviews – empty", heightDp = 800)
-@Composable
-private fun ReviewsScreenEmptyPreview() {
-    MaterialTheme(colorScheme = ReviewColors) { ReviewsBody(sampleReviews.copy(reviews = emptyList()), onBack = {}) }
-}
+private fun ReviewsEmptyPreview() = ReviewsPreview(previewState.copy(reviews = emptyList()))

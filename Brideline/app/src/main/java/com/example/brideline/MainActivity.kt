@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.brideline.navigation.BrideNavGraph
+import com.example.brideline.navigation.GroomNavGraph
 import com.example.brideline.ui.theme.BridelineTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -66,7 +67,7 @@ private fun GroomBudgetNavigation() {
     var showBudget by rememberSaveable { mutableStateOf(false) }
 
     if (!showBudget) {
-        GroomHomeScreen(onBudget = { showBudget = true })
+        GroomNavGraph(onNavigateBudget = { showBudget = true })
     } else {
         val returnHome: () -> Unit = { showBudget = false }
         BackHandler(onBack = returnHome)

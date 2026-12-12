@@ -1,240 +1,324 @@
 package com.example.brideline
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.Calendar
 import java.util.Date
-import java.util.Locale
-import java.text.SimpleDateFormat
 import java.util.concurrent.TimeUnit
 
 /*
- * Brideline — Groom Home Page (wireframe "groom_home", Milestone 2)
- * Reads (Milestone 3-A): User.fullName, Wedding.weddingDate / totalBudget, Payment.amount / status.
- * Self-contained: colours, sample data and components are all in this file.
+ * Brideline — Groom Home Page (Figma frame "Groom -Home Page")
+ * GroomHomeRoute owns the state through GroomHomeViewModel; GroomHomeScreen only draws it.
+ * Data: User.fullName, Wedding.weddingDate, the wedding budget and the wedding's payments.
  */
 
-// ---------------- Colours (sampled from the Milestone 2 wireframes) ----------------
-private val Rose = Color(0xFFD2647D)
-private val PinkCard = Color(0xFFEDBEC6)
-private val PinkLight = Color(0xFFFADDE2)
-private val Canvas = Color(0xFFEDEEF3)
-private val Plum = Color(0xFF3E2A30)
-
-private val HomeColors = lightColorScheme(
-    primary = Rose, onPrimary = Color.White, background = Canvas, onBackground = Plum,
-    surface = Color.White, onSurface = Plum, onSurfaceVariant = Color(0xFF7A6A6E),
-)
-
-// ---------------- Sample data ----------------
-private data class HomeUpcoming(val title: String, val due: Date, val amount: Double)
-
-private data class GroomHomeInfo(
-    val groomName: String,
-    val weddingDate: Date,
-    val totalPaid: Double,
-    val remaining: Double,
-    val upcoming: HomeUpcoming?,
-)
-
-private fun homeDate(y: Int, m: Int, d: Int): Date = Calendar.getInstance().apply { set(y, m - 1, d, 18, 0, 0) }.time
-
-private val sampleGroomHome = GroomHomeInfo(
-    groomName = "Ayman",
-    weddingDate = homeDate(2027, 3, 11),
-    totalPaid = 4500.0,
-    remaining = 14500.0,
-    upcoming = HomeUpcoming("Venue Deposit", homeDate(2026, 12, 20), 13000.0),
-)
-
-// ---------------- Screen ----------------
-/**
- * Groom Home Page.
- * @param onPaymentHistory open Payment History (Quick Access tile and "See all")
- * @param onDueDates open Due Dates
- * @param onInvoices open Invoices
- */
 @Composable
-fun GroomHomeScreen(
-    onPaymentHistory: () -> Unit = {},
-    onDueDates: () -> Unit = {},
-    onInvoices: () -> Unit = {},
-    onBudget: () -> Unit = {},
+fun GroomHomeRoute(
+    onPaymentHistoryClick: () -> Unit,
+    onDueDatesClick: () -> Unit,
+    onInvoicesClick: () -> Unit,
+    onTabSelected: (BridelineTab) -> Unit,
+    onBudgetClick: () -> Unit = {},
+    viewModel: GroomHomeViewModel = viewModel(),
 ) {
-    MaterialTheme(colorScheme = HomeColors) {
-        GroomHomeBody(sampleGroomHome, onPaymentHistory, onDueDates, onInvoices, onBudget)
-    }
+    val state by viewModel.uiState.collectAsState()
+    GroomHomeScreen(
+        state = state,
+        onRetryClick = viewModel::load,
+        onPaymentHistoryClick = onPaymentHistoryClick,
+        onDueDatesClick = onDueDatesClick,
+        onInvoicesClick = onInvoicesClick,
+        onTabSelected = onTabSelected,
+        onBudgetClick = onBudgetClick,
+    )
 }
 
 @Composable
-private fun GroomHomeBody(data: GroomHomeInfo, onPaymentHistory: () -> Unit, onDueDates: () -> Unit, onInvoices: () -> Unit, onBudget: () -> Unit = {}) {
-    Scaffold(containerColor = Canvas, bottomBar = { HomeBottomBar(onBudget) }) { innerPadding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            Column {
-                Text("Bride Line . Groom", color = Rose, style = MaterialTheme.typography.bodyMedium)
-                Text("Plan your wedding", color = Plum, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
-                Text("Welcome back, ${data.groomName}", color = Rose, style = MaterialTheme.typography.bodyLarge)
-            }
-
-            Column(
-                Modifier.fillMaxWidth().shadow(4.dp, RoundedCornerShape(12.dp))
-                    .background(Rose, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                val days = TimeUnit.MILLISECONDS.toDays(data.weddingDate.time - System.currentTimeMillis()).coerceAtLeast(0)
-                Text("Your wedding day", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyLarge)
-                Text(SimpleDateFormat("d MMM yyyy", Locale.US).format(data.weddingDate), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
-                Text("$days days left", color = Color.White.copy(alpha = 0.9f))
-            }
-
-            HomeSectionTitle("Quick Access")
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                QuickTile("🗓", "Due Dates", onDueDates, Modifier.weight(1f))
-                QuickTile("💳", "Payment History", onPaymentHistory, Modifier.weight(1f), highlighted = true)
-                QuickTile("🧾", "Invoices", onInvoices, Modifier.weight(1f))
-            }
-
-            HomeSectionTitle("Payment Overview", "See all", onPaymentHistory)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OverviewTile("💵", "Total paid", homeSar(data.totalPaid), Modifier.weight(1f))
-                OverviewTile("📄", "Remaining", homeSar(data.remaining), Modifier.weight(1f))
-            }
-
-            HomeSectionTitle("Upcoming Payments")
-            val up = data.upcoming
-            if (up == null) {
-                Text("No upcoming payments 🎉", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                Row(
-                    Modifier.fillMaxWidth().shadow(3.dp, RoundedCornerShape(10.dp))
-                        .background(PinkCard, RoundedCornerShape(10.dp)).padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { Text("💰", fontSize = 34.sp) }
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(up.title, color = Plum, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Due ${SimpleDateFormat("d MMM yyyy", Locale.US).format(up.due)} - ${String.format(Locale.US, "%,.0f", up.amount)}",
-                            color = Plum, style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
+fun GroomHomeScreen(
+    state: GroomHomeUiState,
+    onRetryClick: () -> Unit,
+    onPaymentHistoryClick: () -> Unit,
+    onDueDatesClick: () -> Unit,
+    onInvoicesClick: () -> Unit,
+    onTabSelected: (BridelineTab) -> Unit,
+    onBudgetClick: () -> Unit = {},
+) {
+    GroomTheme {
+        Scaffold(
+            containerColor = GroomCanvas,
+            // The team's groom bottom bar (BridelineBottomBarG.kt).
+            bottomBar = { BridelineBottomBar(selectedTab = BridelineTab.Home, onTabSelected = onTabSelected) },
+        ) { innerPadding ->
+            val contentModifier = Modifier.padding(innerPadding)
+            when {
+                state.isLoading -> GroomLoading(contentModifier)
+                state.error != null -> GroomErrorState(GroomErrorMessage(state.error, state.errorMessage), onRetryClick, contentModifier)
+                else -> GroomHomeContent(state, onPaymentHistoryClick, onDueDatesClick, onInvoicesClick, onBudgetClick, contentModifier)
             }
         }
     }
 }
 
-private fun homeSar(v: Double) = String.format(Locale.US, "%,.0f SAR", v)
+@Composable
+private fun GroomHomeContent(
+    state: GroomHomeUiState,
+    onPaymentHistoryClick: () -> Unit,
+    onDueDatesClick: () -> Unit,
+    onInvoicesClick: () -> Unit,
+    onBudgetClick: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        // Header
+        Column(Modifier.padding(horizontal = 15.dp)) {
+            HomeText(stringResource(R.string.groom_app_label), 16.sp, GroomRoseText)
+            HomeText(
+                stringResource(R.string.groom_home_title), 27.sp, GroomPlum,
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(6.dp))
+            HomeText(
+                if (state.groomName.isBlank()) stringResource(R.string.groom_welcome_no_name)
+                else stringResource(R.string.groom_welcome, state.groomName),
+                16.sp, GroomRoseText,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        WeddingCountdownCard(state.weddingDate)
+
+        SectionTitle(stringResource(R.string.groom_quick_access), Modifier.padding(top = 36.dp, bottom = 16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuickTile(R.drawable.ic_groom_due_dates, stringResource(R.string.groom_due_dates), onDueDatesClick, Modifier.weight(1f))
+            QuickTile(
+                R.drawable.ic_groom_payment_history, stringResource(R.string.groom_payment_history), onPaymentHistoryClick,
+                Modifier.weight(1f), highlighted = true,
+            )
+            QuickTile(R.drawable.ic_groom_invoices, stringResource(R.string.groom_invoices), onInvoicesClick, Modifier.weight(1f))
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionTitle(stringResource(R.string.groom_payment_overview), Modifier.weight(1f))
+            HomeText(
+                stringResource(R.string.groom_see_all), 12.sp, GroomRoseText,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button, onClick = onPaymentHistoryClick)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            // Total paid opens the payments; Remaining opens the budget pages.
+            OverviewTile(R.drawable.ic_groom_total_paid, stringResource(R.string.groom_total_paid), state.totalPaid, onPaymentHistoryClick, Modifier.weight(1f))
+            OverviewTile(R.drawable.ic_groom_remaining, stringResource(R.string.groom_remaining), state.remaining, onBudgetClick, Modifier.weight(1f))
+        }
+
+        SectionTitle(stringResource(R.string.groom_upcoming_appointments), Modifier.padding(top = 36.dp, bottom = 12.dp))
+        val upcoming = state.upcoming
+        if (upcoming == null) {
+            HomeText(stringResource(R.string.groom_no_upcoming), 14.sp, GroomGrey, Modifier.padding(horizontal = 8.dp))
+        } else {
+            UpcomingCard(upcoming, onClick = onPaymentHistoryClick)
+        }
+    }
+}
+
+/** Every text on this screen is Archivo SemiBold in the Figma frame. */
+@Composable
+private fun HomeText(
+    text: String,
+    size: TextUnit,
+    color: Color,
+    modifier: Modifier = Modifier,
+    align: TextAlign? = null,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    Text(
+        text,
+        modifier = modifier,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = align,
+        style = TextStyle(fontFamily = GroomFont, fontWeight = FontWeight.SemiBold, fontSize = size, color = color),
+    )
+}
 
 @Composable
-private fun HomeSectionTitle(title: String, action: String? = null, onAction: () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = Plum, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        if (action != null) TextButton(onClick = onAction) { Text(action, color = Rose) }
+private fun SectionTitle(title: String, modifier: Modifier = Modifier) {
+    HomeText(title, 18.sp, GroomPlum, modifier.padding(horizontal = 12.dp).semantics { heading() })
+}
+
+@Composable
+private fun WeddingCountdownCard(weddingDate: Date?) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .heightIn(min = 102.dp)
+            .background(GroomRose, RoundedCornerShape(10.dp))
+            .padding(horizontal = 19.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        HomeText(stringResource(R.string.groom_wedding_day), 16.sp, GroomPinkCard)
+        if (weddingDate == null) {
+            HomeText(stringResource(R.string.groom_wedding_date_missing), 24.sp, GroomCanvas)
+        } else {
+            val days = TimeUnit.MILLISECONDS.toDays(weddingDate.time - System.currentTimeMillis()).coerceAtLeast(0).toInt()
+            HomeText(groomDate(weddingDate), 32.sp, GroomCanvas)
+            HomeText(stringResource(R.string.groom_days_left, days), 16.sp, GroomPinkCard)
+        }
     }
 }
 
 @Composable
-private fun QuickTile(icon: String, label: String, onClick: () -> Unit, modifier: Modifier, highlighted: Boolean = false) {
+private fun QuickTile(
+    @DrawableRes icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    highlighted: Boolean = false,
+) {
     Column(
-        modifier.height(76.dp).shadow(3.dp, RoundedCornerShape(10.dp))
-            .background(if (highlighted) PinkCard else PinkLight, RoundedCornerShape(10.dp))
-            .clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(6.dp),
+        modifier
+            .height(81.dp)
+            .shadow(4.dp, RoundedCornerShape(10.dp))
+            .background(if (highlighted) GroomPinkCard else GroomPinkLight, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+            .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(icon, fontSize = 24.sp)
+        // Decorative: TalkBack reads the label below it.
+        Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(43.dp))
         Spacer(Modifier.height(4.dp))
-        Text(label, color = Plum, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        HomeText(label, 12.sp, GroomPlum, align = TextAlign.Center, maxLines = 1)
     }
 }
 
 @Composable
-private fun OverviewTile(icon: String, label: String, value: String, modifier: Modifier) {
+private fun OverviewTile(@DrawableRes icon: Int, label: String, amount: Double, onClick: () -> Unit, modifier: Modifier) {
     Row(
-        modifier.height(64.dp).shadow(3.dp, RoundedCornerShape(10.dp))
-            .background(PinkLight, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp),
+        modifier
+            .height(71.dp)
+            .shadow(4.dp, RoundedCornerShape(10.dp))
+            .background(GroomPinkLight, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+            .padding(start = 10.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(icon, fontSize = 26.sp)
-        Spacer(Modifier.width(10.dp))
-        Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f)) {
-            Text(label, color = Plum, style = MaterialTheme.typography.labelMedium)
-            Text(value, color = Plum, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(width = 49.dp, height = 48.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+            HomeText(label, 12.sp, GroomPlum)
+            Spacer(Modifier.height(6.dp))
+            HomeText(stringResource(R.string.amount_sar, groomAmount(amount)), 16.sp, GroomPlum, maxLines = 1)
         }
     }
 }
 
-/** Groom bottom bar: Home (selected), Budget, Profile. */
 @Composable
-private fun HomeBottomBar(onBudget: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Canvas)) {
-        HorizontalDivider(color = PinkCard)
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
-            listOf("⌂" to "Home", "▤" to "Budget", "👤" to "Profile").forEachIndexed { i, (icon, label) ->
-                Column(
-                    Modifier.size(64.dp).clip(CircleShape).background(if (i == 0) PinkCard else Color.Transparent)
-                        .then(if (i == 1) Modifier.clickable(onClick = onBudget) else Modifier),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(icon, fontSize = 20.sp, color = Plum)
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = Plum)
-                }
-            }
+private fun UpcomingCard(upcoming: UpcomingPayment, onClick: () -> Unit) {
+    val title = upcoming.title.ifBlank { upcoming.providerName }.ifBlank { stringResource(R.string.history_payment_fallback) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .heightIn(min = 102.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(GroomPinkCard)
+            .clickable(onClickLabel = title, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(painterResource(R.drawable.ic_groom_upcoming), contentDescription = null, modifier = Modifier.size(62.dp))
+        Spacer(Modifier.width(12.dp))
+        Column {
+            HomeText(title, 24.sp, GroomPlum, maxLines = 2)
+            Spacer(Modifier.height(8.dp))
+            HomeText(
+                stringResource(R.string.groom_due_line, groomDate(upcoming.due), groomAmount(upcoming.amount)),
+                12.sp, GroomPlum,
+            )
         }
     }
 }
 
-// ---------------- Previews ----------------
-@Preview(showBackground = true, name = "Groom Home", heightDp = 800)
+// ---------------- Previews (sample data only, never used by the app) ----------------
+private fun previewDate(y: Int, m: Int, d: Int): Date = Calendar.getInstance().apply { set(y, m - 1, d, 18, 0, 0) }.time
+
+private val previewState = GroomHomeUiState(
+    isLoading = false,
+    groomName = "Ayman",
+    weddingDate = previewDate(2027, 3, 11),
+    totalBudget = 19000.0,
+    totalPaid = 4500.0,
+    upcoming = UpcomingPayment("Venue Deposit", "Al-Noor Grand Hall", previewDate(2026, 12, 20), 13000.0),
+)
+
 @Composable
-private fun GroomHomeScreenPreview() {
-    GroomHomeScreen()
+private fun GroomHomePreview(state: GroomHomeUiState) {
+    GroomHomeScreen(state, onRetryClick = {}, onPaymentHistoryClick = {}, onDueDatesClick = {}, onInvoicesClick = {}, onTabSelected = {})
 }
 
-@Preview(showBackground = true, name = "Groom Home – nothing due", heightDp = 800)
+@Preview(showBackground = true, name = "Groom Home", widthDp = 402, heightDp = 874)
 @Composable
-private fun GroomHomeScreenEmptyPreview() {
-    MaterialTheme(colorScheme = HomeColors) {
-        GroomHomeBody(sampleGroomHome.copy(upcoming = null), {}, {}, {})
-    }
-}
+private fun GroomHomeScreenPreview() = GroomHomePreview(previewState)
+
+@Preview(showBackground = true, name = "Groom Home – nothing due", widthDp = 402, heightDp = 874)
+@Composable
+private fun GroomHomeEmptyPreview() = GroomHomePreview(previewState.copy(upcoming = null))
+
+@Preview(showBackground = true, name = "Groom Home – not linked", widthDp = 402, heightDp = 874)
+@Composable
+private fun GroomHomeNotLinkedPreview() = GroomHomePreview(GroomHomeUiState(isLoading = false, error = GroomLoadError.NOT_LINKED))
