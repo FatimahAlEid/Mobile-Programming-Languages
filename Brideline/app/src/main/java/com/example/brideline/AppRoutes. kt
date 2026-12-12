@@ -8,4 +8,6 @@ object AppRoutes {
     const val REVIEW = "leaveReview/{appointmentId}/{providerName}"
 
     const val CHAT = "chat/{appointmentId}"
+
+    const val BUDGET = "budget/{weddingId}"
 }

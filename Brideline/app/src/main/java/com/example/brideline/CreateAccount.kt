@@ -306,7 +306,8 @@ fun CreateAccountScreen(
 
     serviceCategories: List<String> = SignupServiceCategories,
     isLoading: Boolean = false,
-    errorMessage: String? = null
+    errorMessage: String? = null,
+    onDismissError: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     val focusManager = LocalFocusManager.current
@@ -335,6 +336,37 @@ fun CreateAccountScreen(
 
     BackHandler(onBack = onBack)
 
+    if (!errorMessage.isNullOrBlank()) {
+        AlertDialog(
+            onDismissRequest = onDismissError,
+            shape = RoundedCornerShape(20.dp),
+            containerColor = Color.White,
+            title = {
+                SignupText(
+                    text = "Notice",
+                    fontSize = 18.sp,
+                    color = SignupPrimary
+                )
+            },
+            text = {
+                SignupText(
+                    text = errorMessage,
+                    fontSize = 14.sp,
+                    color = SignupTextColor
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = onDismissError) {
+                    SignupText(
+                        text = "OK",
+                        fontSize = 14.sp,
+                        color = SignupPrimary
+                    )
+                }
+            }
+        )
+    }
+
     Surface(
         modifier = modifier.fillMaxSize(),
         color = SignupBackground
@@ -356,182 +388,149 @@ fun CreateAccountScreen(
                     color = SignupPrimary.copy(alpha = 0.7f)
                 )
             ) {
-                BoxWithConstraints(
+                Box(
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    val viewportHeight = maxHeight
-
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .fillMaxSize()
                             .verticalScroll(scrollState)
-                            .heightIn(min = viewportHeight)
                             .padding(
                                 horizontal = 24.dp,
                                 vertical = 16.dp
                             ),
-                        verticalArrangement =
-                            Arrangement.SpaceBetween,
                         horizontalAlignment =
                             Alignment.CenterHorizontally
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment =
-                                Alignment.CenterHorizontally
-                        ) {
-                            SignupHeader()
+                        SignupHeader()
 
+                        Spacer(Modifier.height(24.dp))
+
+                        AccountDetailsFields(
+                            state = state,
+                            onStateChange = onStateChange,
+                            onRoleSelected = { selectedRole ->
+                                focusManager.clearFocus()
+
+                                onStateChange(
+                                    state.copy(
+                                        role = selectedRole,
+                                        showRoleDetails = true
+                                    )
+                                )
+                            },
+                            enabled = !isLoading,
+                            confirmationError =
+                                confirmationError
+                        )
+
+                        if (state.showRoleDetails) {
                             Spacer(Modifier.height(24.dp))
 
-                            if (!errorMessage.isNullOrBlank()) {
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = 16.dp),
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = SignupErrorBackground
-                                ) {
-                                    SignupText(
-                                        text = errorMessage,
-                                        modifier =
-                                            Modifier.padding(16.dp)
-                                    )
-                                }
-                            }
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement =
+                                    Arrangement.spacedBy(16.dp)
+                            ) {
+                                key(state.role) {
+                                    when (state.role) {
+                                        SignupRole.BRIDE -> {
+                                            BrideDetailsFields(
+                                                state = state,
+                                                onStateChange =
+                                                    onStateChange,
+                                                enabled =
+                                                    !isLoading
+                                            )
+                                        }
 
-                            AccountDetailsFields(
-                                state = state,
-                                onStateChange = onStateChange,
-                                onRoleSelected = { selectedRole ->
-                                    focusManager.clearFocus()
+                                        SignupRole.GROOM -> {
+                                            GroomDetailsFields(
+                                                state = state,
+                                                onStateChange =
+                                                    onStateChange,
+                                                enabled =
+                                                    !isLoading
+                                            )
+                                        }
 
-                                    onStateChange(
-                                        state.copy(
-                                            role = selectedRole,
-                                            showRoleDetails = true
-                                        )
-                                    )
-                                },
-                                enabled = !isLoading,
-                                confirmationError =
-                                    confirmationError
-                            )
-
-                            if (state.showRoleDetails) {
-                                Spacer(Modifier.height(24.dp))
-
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement =
-                                        Arrangement.spacedBy(16.dp)
-                                ) {
-                                    key(state.role) {
-                                        when (state.role) {
-                                            SignupRole.BRIDE -> {
-                                                BrideDetailsFields(
-                                                    state = state,
-                                                    onStateChange =
-                                                        onStateChange,
-                                                    enabled =
-                                                        !isLoading
-                                                )
-                                            }
-
-                                            SignupRole.GROOM -> {
-                                                GroomDetailsFields(
-                                                    state = state,
-                                                    onStateChange =
-                                                        onStateChange,
-                                                    enabled =
-                                                        !isLoading
-                                                )
-                                            }
-
-                                            SignupRole.SERVICE_PROVIDER -> {
-                                                ProviderDetailsFields(
-                                                    state = state,
-                                                    onStateChange =
-                                                        onStateChange,
-                                                    serviceCategories =
-                                                        serviceCategories,
-                                                    enabled =
-                                                        !isLoading
-                                                )
-                                            }
+                                        SignupRole.SERVICE_PROVIDER -> {
+                                            ProviderDetailsFields(
+                                                state = state,
+                                                onStateChange =
+                                                    onStateChange,
+                                                serviceCategories =
+                                                    serviceCategories,
+                                                enabled =
+                                                    !isLoading
+                                            )
                                         }
                                     }
                                 }
                             }
-
-                            Spacer(Modifier.height(24.dp))
                         }
 
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment =
-                                Alignment.CenterHorizontally
-                        ) {
-                            Button(
-                                onClick = {
-                                    focusManager.clearFocus()
+                        Spacer(Modifier.height(24.dp))
 
-                                    // Recheck the actual day at submission.
-                                    val dateAllowed =
-                                        state.role != SignupRole.BRIDE ||
-                                                !signupIsPastDate(
-                                                    state.weddingDate
-                                                )
+                        Button(
+                            onClick = {
+                                focusManager.clearFocus()
 
-                                    if (
-                                        passwordsMatch &&
-                                        dateAllowed
-                                    ) {
-                                        onCreateAccount(state)
-                                    }
-                                },
-                                enabled =
-                                    state.showRoleDetails &&
-                                            !isLoading &&
-                                            passwordsMatch &&
-                                            !hasPastWeddingDate,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(52.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                colors =
-                                    ButtonDefaults.buttonColors(
-                                        containerColor =
-                                            SignupPrimary,
-                                        contentColor =
-                                            Color.White,
-                                        disabledContainerColor =
-                                            SignupPrimary.copy(
-                                                alpha = 0.6f
-                                            ),
-                                        disabledContentColor =
-                                            Color.White
-                                    )
-                            ) {
-                                if (isLoading) {
-                                    CircularProgressIndicator(
-                                        modifier =
-                                            Modifier.size(24.dp),
-                                        color = Color.White,
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    SignupText(
-                                        text = "Create Account",
-                                        color = Color.White
-                                    )
+                                // Recheck the actual day at submission.
+                                val dateAllowed =
+                                    state.role != SignupRole.BRIDE ||
+                                            !signupIsPastDate(
+                                                state.weddingDate
+                                            )
+
+                                if (
+                                    passwordsMatch &&
+                                    dateAllowed
+                                ) {
+                                    onCreateAccount(state)
                                 }
+                            },
+                            enabled =
+                                state.showRoleDetails &&
+                                        !isLoading &&
+                                        passwordsMatch &&
+                                        !hasPastWeddingDate,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor =
+                                        SignupPrimary,
+                                    contentColor =
+                                        Color.White,
+                                    disabledContainerColor =
+                                        SignupPrimary.copy(
+                                            alpha = 0.6f
+                                        ),
+                                    disabledContentColor =
+                                        Color.White
+                                )
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier =
+                                        Modifier.size(24.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                SignupText(
+                                    text = "Create Account",
+                                    color = Color.White
+                                )
                             }
-
-                            SignupLoginFooter(
-                                onLoginClick = onLoginClick
-                            )
                         }
+
+                        SignupLoginFooter(
+                            onLoginClick = onLoginClick
+                        )
                     }
 
                     if (state.showRoleDetails) {
@@ -755,8 +754,8 @@ private fun AccountDetailsFields(
                 onStateChange(state.copy(password = it))
             },
             isPassword = true,
-            keyboardType = KeyboardType.NumberPassword,
-            inputRule = SignupInputRule.INTEGER,
+            keyboardType = KeyboardType.Password,
+            inputRule = SignupInputRule.ANY,
             enabled = enabled
         )
 
@@ -771,7 +770,7 @@ private fun AccountDetailsFields(
             },
             isPassword = true,
             keyboardType = KeyboardType.Password,
-            inputRule = SignupInputRule.ALPHANUMERIC,
+            inputRule = SignupInputRule.ANY,
             imeAction = ImeAction.Done,
             enabled = enabled,
             error = confirmationError
@@ -1028,10 +1027,7 @@ private fun SignupField(
 
             onValueChange = { proposedValue ->
                 val candidate =
-                    if (
-                        inputRule == SignupInputRule.INTEGER ||
-                        isPassword
-                    ) {
+                    if (inputRule == SignupInputRule.INTEGER) {
                         normalizeSignupDigits(proposedValue)
                     } else {
                         proposedValue

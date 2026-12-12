@@ -33,9 +33,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.Locale
 
 private val DetailBackground = Color(0xFFECEDF3)
@@ -547,20 +547,37 @@ private val completedPreview = BookingDetails(
 @Composable
 private fun DetailsPreview(booking: BookingDetails) {
     var example by remember(booking) { mutableStateOf(booking) }
+    var currentScreen by remember { mutableStateOf("DETAILS") }
 
     MaterialTheme {
-        DetailsContent(
-            booking = example,
-            onBack = {},
-            onMessage = {},
-            onReview = {},
-            onCancel = { example = example.copy(status = "Cancelled") },
-            cancelling = false,
-            cancelError = null,
-            onHome = null,
-            onServices = null,
-            onProfile = null
-        )
+        when (currentScreen) {
+            "CHAT" -> ChatScreen(
+                appointmentId = "1",
+                onBack = { currentScreen = "DETAILS" }
+            )
+            "REVIEW" -> LeaveReviewScreen(
+                weddingId = "preview-wedding",
+                appointmentId = "3",
+                providerName = example.provider,
+                onBack = { currentScreen = "DETAILS" },
+                onReviewSubmitted = {
+                    example = example.copy(reviewed = true)
+                    currentScreen = "DETAILS"
+                }
+            )
+            else -> DetailsContent(
+                booking = example,
+                onBack = {},
+                onMessage = { currentScreen = "CHAT" },
+                onReview = { currentScreen = "REVIEW" },
+                onCancel = { example = example.copy(status = "Cancelled") },
+                cancelling = false,
+                cancelError = null,
+                onHome = null,
+                onServices = null,
+                onProfile = null
+            )
+        }
     }
 }
 

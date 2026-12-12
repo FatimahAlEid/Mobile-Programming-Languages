@@ -45,6 +45,7 @@ fun AuthFlow(
             state = createAccountState,
             isLoading = isLoading,
             errorMessage = errorMessage,
+            onDismissError = { errorMessage = null },
             onStateChange = {
                 createAccountState = it
                 errorMessage = null
@@ -53,17 +54,74 @@ fun AuthFlow(
                 focusManager.clearFocus()
                 errorMessage = null
 
+                // التحقق من الحقول الأساسية
                 if (submittedState.fullName.isBlank() ||
                     submittedState.email.isBlank() ||
                     submittedState.password.isBlank()
                 ) {
-                    errorMessage = "Please fill in all required fields."
+                    errorMessage = "Please fill in your full name, email address, and password."
                     return@CreateAccountScreen
+                }
+
+                // التحقق من الحقول الخاصة بكل دور
+                when (submittedState.role) {
+                    SignupRole.BRIDE -> {
+                        if (submittedState.weddingDate.isBlank() ||
+                            submittedState.partnerName.isBlank() ||
+                            submittedState.weddingLocation.isBlank() ||
+                            submittedState.expectedGuests.isBlank()
+                        ) {
+                            errorMessage = "Please fill in all wedding details to create your account."
+                            return@CreateAccountScreen
+                        }
+                    }
+
+                    SignupRole.GROOM -> {
+                        if (submittedState.weddingCode.isBlank()) {
+                            errorMessage = "Please enter your wedding code."
+                            return@CreateAccountScreen
+                        }
+                        if (submittedState.budget.isBlank()) {
+                            errorMessage = "Please enter your wedding budget."
+                            return@CreateAccountScreen
+                        }
+                    }
+
+                    SignupRole.SERVICE_PROVIDER -> {
+                        if (submittedState.businessName.isBlank() ||
+                            submittedState.businessLocation.isBlank() ||
+                            submittedState.verificationNumber.isBlank() ||
+                            submittedState.serviceCategory.isBlank() ||
+                            submittedState.startingPrice.isBlank() ||
+                            submittedState.contactNumber.isBlank()
+                        ) {
+                            errorMessage = "Please complete all business details to register as a service provider."
+                            return@CreateAccountScreen
+                        }
+                    }
                 }
 
                 coroutineScope.launch {
                     isLoading = true
                     try {
+                        // التحقق من وجود كود الزفاف مسبقاً للعريس قبل إنشاء الحساب في Firebase
+                        var matchedWeddingDocId: String? = null
+                        val groomCode = submittedState.weddingCode.trim().uppercase()
+
+                        if (submittedState.role == SignupRole.GROOM) {
+                            val weddingQuery = db.collection("Wedding")
+                                .whereEqualTo("weddingCode", groomCode)
+                                .get()
+                                .await()
+
+                            if (weddingQuery.isEmpty) {
+                                isLoading = false
+                                errorMessage = "Invalid wedding code. Please check the code with your partner and try again."
+                                return@launch
+                            }
+                            matchedWeddingDocId = weddingQuery.documents.first().id
+                        }
+
                         // 1. إنشاء الحساب في Firebase Authentication
                         val authResult = auth.createUserWithEmailAndPassword(
                             submittedState.email.trim(),
@@ -117,32 +175,20 @@ fun AuthFlow(
                             }
 
                             SignupRole.GROOM -> {
-                                val code = submittedState.weddingCode.trim().uppercase()
-
-                                if (code.isNotEmpty()) {
-                                    val weddingQuery = db.collection("Wedding")
-                                        .whereEqualTo("weddingCode", code)
-                                        .get()
-                                        .await()
-
-                                    if (!weddingQuery.isEmpty) {
-                                        val weddingDocId = weddingQuery.documents.first().id
-                                        db.collection("Wedding").document(weddingDocId)
-                                            .update("groomId", uid)
-                                            .await()
-                                    }
-                                }
-
-                                if (submittedState.budget.isNotBlank()) {
-                                    val budgetMap = hashMapOf(
-                                        "groomId" to uid,
-                                        "weddingCode" to code,
-                                        "totalBudget" to submittedState.budget.trim()
-                                    )
-                                    db.collection("Budget").document(uid)
-                                        .set(budgetMap)
+                                if (matchedWeddingDocId != null) {
+                                    db.collection("Wedding").document(matchedWeddingDocId)
+                                        .update("groomId", uid)
                                         .await()
                                 }
+
+                                val budgetMap = hashMapOf(
+                                    "groomId" to uid,
+                                    "weddingCode" to groomCode,
+                                    "totalBudget" to submittedState.budget.trim()
+                                )
+                                db.collection("Budget").document(uid)
+                                    .set(budgetMap)
+                                    .await()
                             }
 
                             SignupRole.SERVICE_PROVIDER -> {
@@ -166,7 +212,7 @@ fun AuthFlow(
 
                     } catch (e: Exception) {
                         isLoading = false
-                        errorMessage = e.localizedMessage ?: "Sign up failed."
+                        errorMessage = getFriendlyAuthError(e)
                     }
                 }
             },
@@ -188,6 +234,7 @@ fun AuthFlow(
             passwordValue = loginPassword,
             isLoading = isLoading,
             errorMessage = errorMessage,
+            onDismissError = { errorMessage = null },
             onEmailChange = {
                 loginEmail = it
                 errorMessage = null
@@ -201,7 +248,7 @@ fun AuthFlow(
                 errorMessage = null
 
                 if (loginEmail.isBlank() || loginPassword.isBlank()) {
-                    errorMessage = "Please enter your email and password."
+                    errorMessage = "Please enter both your email address and password."
                     return@LoginScreen
                 }
 
@@ -224,14 +271,14 @@ fun AuthFlow(
 
                     } catch (e: Exception) {
                         isLoading = false
-                        errorMessage = e.localizedMessage ?: "Invalid email or password."
+                        errorMessage = getFriendlyAuthError(e)
                     }
                 }
             },
             onForgotPasswordClick = {
                 focusManager.clearFocus()
                 if (loginEmail.isBlank()) {
-                    errorMessage = "Please enter your email address first."
+                    errorMessage = "Please enter your email address so we can send you a reset link."
                     return@LoginScreen
                 }
 
@@ -240,10 +287,10 @@ fun AuthFlow(
                     try {
                         auth.sendPasswordResetEmail(loginEmail.trim()).await()
                         isLoading = false
-                        errorMessage = "Password reset email sent to ${loginEmail.trim()}"
+                        errorMessage = "A password reset link has been sent to ${loginEmail.trim()}."
                     } catch (e: Exception) {
                         isLoading = false
-                        errorMessage = e.localizedMessage ?: "Could not send reset email."
+                        errorMessage = getFriendlyAuthError(e)
                     }
                 }
             },
@@ -253,6 +300,50 @@ fun AuthFlow(
                 showCreateAccount = true
             }
         )
+    }
+}
+
+private fun getFriendlyAuthError(e: Exception): String {
+    val msg = e.message?.lowercase() ?: ""
+    return when {
+        "credential is incorrect" in msg ||
+                "wrong-password" in msg ||
+                "invalid-credential" in msg ||
+                "user-not-found" in msg ||
+                "no user record" in msg ->
+            "Incorrect email or password. Please check your details and try again."
+
+        "badly formatted" in msg ||
+                "invalid-email" in msg ->
+            "Please enter a valid email address (e.g., name@example.com)."
+
+        "already in use" in msg ||
+                "email-already-in-use" in msg ->
+            "This email address is already registered. Please log in instead."
+
+        "weak-password" in msg ||
+                "at least 6 characters" in msg ->
+            "Password must be at least 6 characters long."
+
+        "user-disabled" in msg ||
+                "has been disabled" in msg ->
+            "This account has been disabled. Please contact support."
+
+        "too-many-requests" in msg ||
+                "unusual activity" in msg ->
+            "Too many failed attempts. Please wait a few minutes and try again."
+
+        "network" in msg ||
+                "unable to resolve host" in msg ||
+                "timeout" in msg ->
+            "No internet connection. Please check your network and try again."
+
+        "permission-denied" in msg ||
+                "unavailable" in msg ->
+            "Unable to connect to the server right now. Please try again."
+
+        else ->
+            "Something went wrong. Please try again."
     }
 }
 

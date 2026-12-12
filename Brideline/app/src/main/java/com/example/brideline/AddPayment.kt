@@ -73,6 +73,26 @@ fun AddPaymentScreen(
     val context = LocalContext.current
     val isPreview = LocalInspectionMode.current
 
+    val sampleMode = isPreview || bookingId == "preview-booking" || bookingId == "sample-booking"
+    val repository = remember(sampleMode) { if (sampleMode) null else BudgetRepository() }
+    var livePayments by remember(bookingId) { mutableStateOf<List<UnpaidPaymentUi>>(emptyList()) }
+    var loading by remember(bookingId) { mutableStateOf(!sampleMode) }
+    var loadError by remember(bookingId) { mutableStateOf<String?>(null) }
+    var saving by remember(bookingId) { mutableStateOf(false) }
+    var proofUri by remember(bookingId) { mutableStateOf<android.net.Uri?>(null) }
+    DisposableEffect(repository, bookingId) {
+        val listener = repository?.observeUnpaidPayments(bookingId, { rows ->
+            livePayments = rows
+            loading = false
+            loadError = null
+        }, { error ->
+            loading = false
+            loadError = ErrorHandler.getMessage(error, "Unable to load payments. Please try again.")
+        })
+        onDispose { listener?.remove() }
+    }
+    val paymentOptions = if (sampleMode) unpaidPayments else livePayments.map { it.id to it.title }
+
     var selectedId by rememberSaveable(bookingId) { mutableStateOf<String?>(null) }
     var amount by rememberSaveable(bookingId) { mutableStateOf("") }
     var method by rememberSaveable(bookingId) { mutableStateOf("") }
@@ -84,6 +104,7 @@ fun AddPaymentScreen(
     } else {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
+                proofUri = uri
                 proofName = runCatching {
                     context.contentResolver.query(
                         uri,
@@ -101,19 +122,30 @@ fun AddPaymentScreen(
     }
 
     if (!isPreview) {
-        BackHandler(onBack = onBack)
+        BackHandler { if (!saving) onBack() }
     }
 
-    val selectedPayment = unpaidPayments.firstOrNull { (id, _) -> id == selectedId }
+    val selectedPayment = paymentOptions.firstOrNull { (id, _) -> id == selectedId }
     val paidAmount = amount.trim().replace(',', '.').toBigDecimalOrNull()
     val validAmount = paidAmount != null &&
             paidAmount.signum() > 0 &&
             paidAmount.stripTrailingZeros().scale() <= 2
 
-    val canSave = selectedPayment != null &&
+    val canSave = !saving && !loading && loadError == null && selectedPayment != null &&
             validAmount &&
             method.isNotBlank() &&
-            proofName != null
+            proofName != null && (sampleMode || proofUri != null) &&
+            (sampleMode || livePayments.firstOrNull { it.id == selectedId }?.amount?.let { expected -> paidAmount?.compareTo(java.math.BigDecimal.valueOf(expected)) == 0 } == true)
+
+    if (saving) {
+        AlertDialog(
+            containerColor = Color.White,
+            titleContentColor = Color(0xFF30272A),
+            textContentColor = Color(0xFF71676B),
+            shape = RoundedCornerShape(16.dp),
+            onDismissRequest = {}, title = { Text("Saving Payment") },
+            text = { CircularProgressIndicator(color = paymentRose) }, confirmButton = {})
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -144,7 +176,7 @@ fun AddPaymentScreen(
                 contentAlignment = Alignment.Center
             ) {
                 IconButton(
-                    onClick = onBack,
+                    onClick = { if (!saving) onBack() },
                     modifier = Modifier.align(Alignment.CenterStart)
                 ) {
                     Icon(
@@ -196,14 +228,19 @@ fun AddPaymentScreen(
 
                         LocalPaymentDropdown(
                             label = selectedPayment?.second ?: "Select payment",
-                            options = unpaidPayments,
+                            options = paymentOptions,
                             onSelect = {
                                 selectedId = it
+                                if (!sampleMode) amount = livePayments.firstOrNull { row -> row.id == it }?.amount?.let { value -> java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString() }.orEmpty()
                                 feedback = null
                             }
                         )
 
-                        if (unpaidPayments.isEmpty()) {
+                        if (loading) {
+                            Text("Loading payments...", color = paymentMuted)
+                        } else if (loadError != null) {
+                            Text(loadError.orEmpty(), color = Color.Red)
+                        } else if (paymentOptions.isEmpty()) {
                             Text(
                                 text = "No unpaid payments left.",
                                 color = paymentMuted,
@@ -217,6 +254,7 @@ fun AddPaymentScreen(
 
                         OutlinedTextField(
                             value = amount,
+                            readOnly = !sampleMode,
                             onValueChange = {
                                 amount = it
                                 feedback = null
@@ -264,6 +302,7 @@ fun AddPaymentScreen(
 
                     Spacer(Modifier.height(6.dp))
                     PaymentLabel("Payment proof")
+                    Text("PDF, JPG or PNG · Maximum 900 KB", color = paymentMuted, fontSize = 12.sp)
 
                     PaymentProofBox(
                         fileName = proofName,
@@ -280,7 +319,7 @@ fun AddPaymentScreen(
                     )
 
                     feedback?.let { message ->
-                        Text(message, color = paymentGreen, fontSize = 13.sp)
+                        Text(message, color = if (sampleMode) paymentGreen else Color.Red, fontSize = 13.sp)
                     }
                 }
             }
@@ -290,13 +329,31 @@ fun AddPaymentScreen(
                 onClick = {
                     if (canSave && selectedPayment != null) {
                         val (id, title) = selectedPayment
-                        selectedId = null
-                        amount = ""
-                        method = ""
-                        proofName = null
-                        feedback = "$title marked as paid."
-                        onPaymentPaid(id)
-                        onSaved()
+                        if (sampleMode) {
+                            selectedId = null
+                            amount = ""
+                            method = ""
+                            proofName = null
+                            feedback = "$title marked as paid."
+                            onPaymentPaid(id)
+                            onSaved()
+                        } else {
+                            val uri = proofUri
+                            val value = paidAmount?.toDouble()
+                            if (uri != null && value != null && repository != null) {
+                                saving = true
+                                feedback = null
+                                repository.savePayment(context, bookingId, id, value, method, uri,
+                                    onSuccess = {
+                                        saving = false
+                                        onSaved()
+                                    },
+                                    onError = { error ->
+                                        saving = false
+                                        feedback = ErrorHandler.getMessage(error, "Unable to save payment. Please try again.")
+                                    })
+                            }
+                        }
                     }
                 },
                 modifier = Modifier
