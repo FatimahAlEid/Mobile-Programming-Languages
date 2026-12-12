@@ -39,8 +39,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.brideline.ui.BridelineServicesBottomBar
-import com.example.brideline.ui.ServicesNavTab
 import java.util.Calendar
 import java.util.Date
 
@@ -54,7 +52,7 @@ import java.util.Date
 fun ReviewsRoute(
     businessId: String,
     onBackClick: () -> Unit,
-    onTabSelected: (ServicesNavTab) -> Unit,
+    onTabSelected: (BridelineTab) -> Unit,
     viewModel: ReviewsViewModel = viewModel(key = "reviews_$businessId", factory = ReviewsViewModel.Factory(businessId)),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -73,14 +71,14 @@ fun ReviewsScreen(
     onBackClick: () -> Unit,
     onRetryClick: () -> Unit,
     onSortClick: () -> Unit,
-    onTabSelected: (ServicesNavTab) -> Unit,
+    onTabSelected: (BridelineTab) -> Unit,
 ) {
     GroomTheme {
         Scaffold(
             containerColor = GroomCanvas,
             topBar = { GroomTopBar(stringResource(R.string.reviews_title), onBackClick) },
             // The team's Home / Services / Profile bar, as in the Figma frame.
-            bottomBar = { BridelineServicesBottomBar(selectedTab = ServicesNavTab.Services, onTabSelected = onTabSelected) },
+            bottomBar = { BridelineBottomBar(selectedTab = BridelineTab.Home, onTabSelected = onTabSelected) },
         ) { innerPadding ->
             val contentModifier = Modifier.padding(innerPadding)
             when {

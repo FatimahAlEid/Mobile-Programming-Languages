@@ -15,7 +15,6 @@ import com.example.brideline.GroomHomeRoute
 import com.example.brideline.PaymentHistoryRoute
 import com.example.brideline.R
 import com.example.brideline.ReviewsRoute
-import com.example.brideline.ui.ServicesNavTab
 
 /**
  * Groom Home -> Payment History -> Reviews.
@@ -94,13 +93,7 @@ fun GroomNavGraph(
             ReviewsRoute(
                 businessId = backStackEntry.arguments?.getString("businessId").orEmpty(),
                 onBackClick = { navController.popBackStack() },
-                onTabSelected = { tab ->
-                    when (tab) {
-                        ServicesNavTab.Home -> navigateToHomeRoot()
-                        ServicesNavTab.Services -> navController.popBackStack()
-                        ServicesNavTab.Profile -> openProfile()
-                    }
-                },
+                onTabSelected = onTabSelected,
             )
         }
     }

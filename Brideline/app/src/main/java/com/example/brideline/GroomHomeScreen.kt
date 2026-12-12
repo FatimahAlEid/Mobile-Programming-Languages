@@ -1,7 +1,5 @@
 package com.example.brideline
 
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,7 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -136,12 +142,12 @@ private fun GroomHomeContent(
 
         SectionTitle(stringResource(R.string.groom_quick_access), Modifier.padding(top = 36.dp, bottom = 16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuickTile(R.drawable.ic_groom_due_dates, stringResource(R.string.groom_due_dates), onDueDatesClick, Modifier.weight(1f))
+            QuickTile(Icons.Outlined.CalendarMonth, stringResource(R.string.groom_due_dates), onDueDatesClick, Modifier.weight(1f))
             QuickTile(
-                R.drawable.ic_groom_payment_history, stringResource(R.string.groom_payment_history), onPaymentHistoryClick,
+                Icons.Outlined.CreditCard, stringResource(R.string.groom_payment_history), onPaymentHistoryClick,
                 Modifier.weight(1f), highlighted = true,
             )
-            QuickTile(R.drawable.ic_groom_invoices, stringResource(R.string.groom_invoices), onInvoicesClick, Modifier.weight(1f))
+            QuickTile(Icons.AutoMirrored.Outlined.ReceiptLong, stringResource(R.string.groom_invoices), onInvoicesClick, Modifier.weight(1f))
         }
 
         Row(
@@ -159,8 +165,8 @@ private fun GroomHomeContent(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             // Total paid opens the payments; Remaining opens the budget pages.
-            OverviewTile(R.drawable.ic_groom_total_paid, stringResource(R.string.groom_total_paid), state.totalPaid, onPaymentHistoryClick, Modifier.weight(1f))
-            OverviewTile(R.drawable.ic_groom_remaining, stringResource(R.string.groom_remaining), state.remaining, onBudgetClick, Modifier.weight(1f))
+            OverviewTile(Icons.Outlined.Payments, stringResource(R.string.groom_total_paid), state.totalPaid, onPaymentHistoryClick, Modifier.weight(1f))
+            OverviewTile(Icons.Outlined.AccountBalanceWallet, stringResource(R.string.groom_remaining), state.remaining, onBudgetClick, Modifier.weight(1f))
         }
 
         SectionTitle(stringResource(R.string.groom_upcoming_appointments), Modifier.padding(top = 36.dp, bottom = 12.dp))
@@ -222,7 +228,7 @@ private fun WeddingCountdownCard(weddingDate: Date?) {
 
 @Composable
 private fun QuickTile(
-    @DrawableRes icon: Int,
+    icon: ImageVector,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier,
@@ -240,14 +246,14 @@ private fun QuickTile(
         verticalArrangement = Arrangement.Center,
     ) {
         // Decorative: TalkBack reads the label below it.
-        Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(43.dp))
+        Icon(icon, contentDescription = null, tint = GroomPlum, modifier = Modifier.size(32.dp))
         Spacer(Modifier.height(4.dp))
         HomeText(label, 12.sp, GroomPlum, align = TextAlign.Center, maxLines = 1)
     }
 }
 
 @Composable
-private fun OverviewTile(@DrawableRes icon: Int, label: String, amount: Double, onClick: () -> Unit, modifier: Modifier) {
+private fun OverviewTile(icon: ImageVector, label: String, amount: Double, onClick: () -> Unit, modifier: Modifier) {
     Row(
         modifier
             .height(71.dp)
@@ -258,7 +264,7 @@ private fun OverviewTile(@DrawableRes icon: Int, label: String, amount: Double, 
             .padding(start = 10.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(width = 49.dp, height = 48.dp))
+        Icon(icon, contentDescription = null, tint = GroomPlum, modifier = Modifier.size(34.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
             HomeText(label, 12.sp, GroomPlum)
             Spacer(Modifier.height(6.dp))
@@ -281,7 +287,7 @@ private fun UpcomingCard(upcoming: UpcomingPayment, onClick: () -> Unit) {
             .padding(horizontal = 6.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(painterResource(R.drawable.ic_groom_upcoming), contentDescription = null, modifier = Modifier.size(62.dp))
+        Icon(Icons.Outlined.Event, contentDescription = null, tint = GroomPlum, modifier = Modifier.padding(horizontal = 8.dp).size(44.dp))
         Spacer(Modifier.width(12.dp))
         Column {
             HomeText(title, 24.sp, GroomPlum, maxLines = 2)
