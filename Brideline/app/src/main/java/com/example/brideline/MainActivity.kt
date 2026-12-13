@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.brideline.navigation.BrideNavGraph
 import com.example.brideline.navigation.BrideRouteFunctions
+import com.example.brideline.navigation.GroomNavGraph
 import com.example.brideline.ui.theme.BridelineTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -50,7 +51,15 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     "groom" -> {
-                        GroomBudgetNavigation()
+                        GroomNavGraph(
+                            onLogout = {
+                                FirebaseAuth.getInstance().signOut()
+                                role = null
+                            },
+                            budgetContent = { onHome, onProfile ->
+                                GroomWeddingBudget(onHome = onHome, onProfile = onProfile)
+                            },
+                        )
                     }
                     "bride" -> {
                         BrideNavigation()
@@ -128,22 +137,9 @@ private fun ProviderDashboardRoute() {
     )
 }
 
-// Groom-only navigation. Existing auth, bride and provider flows stay unchanged.
+// Budget tab of the groom flow (GroomNavGraph). Existing auth, bride and provider flows stay unchanged.
 @Composable
-private fun GroomBudgetNavigation() {
-    var showBudget by rememberSaveable { mutableStateOf(false) }
-
-    if (!showBudget) {
-        GroomHomeScreen(onBudget = { showBudget = true })
-    } else {
-        val returnHome: () -> Unit = { showBudget = false }
-        BackHandler(onBack = returnHome)
-        GroomWeddingBudget(onHome = returnHome)
-    }
-}
-
-@Composable
-private fun GroomWeddingBudget(onHome: () -> Unit) {
+private fun GroomWeddingBudget(onHome: () -> Unit, onProfile: () -> Unit) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid
     var retry by remember { mutableStateOf(0) }
     var weddingId by remember(uid, retry) { mutableStateOf<String?>(null) }
@@ -186,7 +182,7 @@ private fun GroomWeddingBudget(onHome: () -> Unit) {
             onAllocate = {},
             onEdit = {},
             onHome = onHome,
-            onProfile = {},
+            onProfile = onProfile,
             onAddPayment = {},
             onViewInvoice = { _, _ -> }
         )
