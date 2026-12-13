@@ -1,19 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
+  <component name="AndroidLayouts">
+    <shared>
+      <config />
+    </shared>
+  </component>
   <component name="AutoImportSettings">
     <option name="autoReloadType" value="NONE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="de4b2ed1-9109-49b5-9098-b612cd7474b6" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.idea/caches/deviceStreaming.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/caches/deviceStreaming.xml" afterDir="false" />
+    <list default="true" id="de4b2ed1-9109-49b5-9098-b612cd7474b6" name="Changes" comment="Fixing the error">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrideHomeScreen.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrideHomeScreen.kt" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/EditProfileScreen.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/EditProfileScreen.kt" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/ForgotPasswordScreen.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/ForgotPasswordScreen.kt" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/ProfileScreen.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/ProfileScreen.kt" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/ui/theme/Color.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/ui/theme/Color.kt" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/ui/theme/Theme.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/ui/theme/Theme.kt" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/ui/theme/Type.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/ui/theme/Type.kt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BookingScreen.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BookingScreen.kt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrowseDesignersBoutiquesScreen.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrowseDesignersBoutiquesScreen.kt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrowseDjsScreen.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrowseDjsScreen.kt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrowseFlowerShopsScreen.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrowseFlowerShopsScreen.kt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrowseHairStylistsScreen.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrowseHairStylistsScreen.kt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrowseMakeupArtistsScreen.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrowseMakeupArtistsScreen.kt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrowseVenuesDecorScreen.kt" beforeDir="false" afterPath="$PROJECT_DIR$/Brideline/app/src/main/java/com/example/brideline/BrowseVenuesDecorScreen.kt" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -87,6 +91,7 @@
     "Android App.Brideline.app.executor": "Run",
     "ModuleVcsDetector.initialDetectionPerformed": "true",
     "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
     "RunOnceActivity.cidr.known.project.marker": "true",
     "RunOnceActivity.git.unshallow": "true",
     "RunOnceActivity.readMode.enableVisualFormatting": "true",
@@ -479,7 +484,31 @@
       <option name="project" value="LOCAL" />
       <updated>1796759116539</updated>
     </task>
-    <option name="localTasksCounter" value="13" />
+    <task id="LOCAL-00013" summary="Ffixing the error">
+      <option name="closed" value="true" />
+      <created>1797110821072</created>
+      <option name="number" value="00013" />
+      <option name="presentableId" value="LOCAL-00013" />
+      <option name="project" value="LOCAL" />
+      <updated>1797110821072</updated>
+    </task>
+    <task id="LOCAL-00014" summary="Ffixing the error">
+      <option name="closed" value="true" />
+      <created>1797111044439</created>
+      <option name="number" value="00014" />
+      <option name="presentableId" value="LOCAL-00014" />
+      <option name="project" value="LOCAL" />
+      <updated>1797111044439</updated>
+    </task>
+    <task id="LOCAL-00015" summary="Fixing the error">
+      <option name="closed" value="true" />
+      <created>1797113884876</created>
+      <option name="number" value="00015" />
+      <option name="presentableId" value="LOCAL-00015" />
+      <option name="project" value="LOCAL" />
+      <updated>1797113884876</updated>
+    </task>
+    <option name="localTasksCounter" value="16" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -507,6 +536,8 @@
   </component>
   <component name="VcsManagerConfiguration">
     <MESSAGE value="ServiceCategories" />
-    <option name="LAST_COMMIT_MESSAGE" value="ServiceCategories" />
+    <MESSAGE value="Ffixing the error" />
+    <MESSAGE value="Fixing the error" />
+    <option name="LAST_COMMIT_MESSAGE" value="Fixing the error" />
   </component>
 </project>
