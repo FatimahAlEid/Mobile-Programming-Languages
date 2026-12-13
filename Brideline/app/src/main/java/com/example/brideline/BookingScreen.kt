@@ -1,5 +1,11 @@
 package com.example.brideline.ui.screens
-
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.Timestamp
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import java.util.Date
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,6 +100,21 @@ fun BookingScreen(
     onNavigateProfile: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val coroutineScope = rememberCoroutineScope()
+    val db = remember {
+        try {
+            FirebaseFirestore.getInstance()
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val currentUser = remember {
+        try {
+            FirebaseAuth.getInstance().currentUser
+        } catch (_: Exception) {
+            null
+        }
+    }
     val months = remember {
         listOf(
             MonthCalendarSpec(
@@ -469,7 +490,55 @@ fun BookingScreen(
                 Button(
                     onClick = {
                         isConfirmed = true
-                        onConfirmAppointment(formattedSelectedDate, selectedTime)
+                        onConfirmAppointment(
+                            formattedSelectedDate,
+                            selectedTime
+                        )
+
+                        coroutineScope.launch {
+                            val firestore = db ?: return@launch
+                            val uid = currentUser?.uid.orEmpty()
+                            var weddingId = "preview-wedding"
+
+                            if (uid.isNotBlank()) {
+                                try {
+                                    val weddingQuery = firestore.collection("Wedding")
+                                        .whereEqualTo("groomId", uid)
+                                        .limit(1)
+                                        .get()
+                                        .await()
+                                    if (!weddingQuery.isEmpty) {
+                                        weddingId = weddingQuery.documents.first().id
+                                    } else {
+                                        val brideQuery = firestore.collection("Wedding")
+                                            .whereEqualTo("brideId", uid)
+                                            .limit(1)
+                                            .get()
+                                            .await()
+                                        if (!brideQuery.isEmpty) {
+                                            weddingId = brideQuery.documents.first().id
+                                        }
+                                    }
+                                } catch (_: Exception) {
+                                }
+                            }
+
+                            val bookingData = hashMapOf(
+                                "weddingId" to weddingId,
+                                "userId" to uid,
+                                "providerName" to providerName,
+                                "serviceCategory" to serviceCategory,
+                                "date" to formattedSelectedDate,
+                                "time" to selectedTime,
+                                "bookingStatus" to "Confirmed",
+                                "appointmentAt" to Timestamp(Date())
+                            )
+
+                            try {
+                                firestore.collection("Booking").add(bookingData)
+                            } catch (_: Exception) {
+                            }
+                        }
                     },
                     modifier = Modifier
                         .fillMaxWidth()

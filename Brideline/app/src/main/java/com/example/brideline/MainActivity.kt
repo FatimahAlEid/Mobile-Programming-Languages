@@ -23,11 +23,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.brideline.navigation.BrideNavGraph
+import com.example.brideline.navigation.BrideRouteFunctions
 import com.example.brideline.ui.theme.BridelineTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,15 +53,79 @@ class MainActivity : ComponentActivity() {
                         GroomBudgetNavigation()
                     }
                     "bride" -> {
-                        BrideNavGraph()
+                        BrideNavigation()
                     }
                     "provider" -> {
-                        ProviderDashboardFirestoreScreen()
+                        ProviderDashboardRoute()
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun BrideNavigation() {
+    // null = BrideHomeScreen, non-null = route inside BrideNavGraph
+    var servicesStartRoute by rememberSaveable { mutableStateOf<String?>(null) }
+
+    if (servicesStartRoute == null) {
+        BrideHomeScreen(
+            onNavigateToServices = {
+                servicesStartRoute = BrideRouteFunctions.serviceCategoriesRoute()
+            },
+            onNavigateToCategory = { routeKey ->
+                servicesStartRoute = when (routeKey) {
+                    "browse_makeup" -> BrideRouteFunctions.browseMakeupArtistsRoute()
+                    "browse_hair" -> BrideRouteFunctions.browseHairStylistsRoute()
+                    "browse_flowers" -> BrideRouteFunctions.browseFlowerShopsRoute()
+                    "browse_venues" -> BrideRouteFunctions.browseVenuesDecorRoute()
+                    "browse_designers" -> BrideRouteFunctions.browseDesignersBoutiquesRoute()
+                    "browse_djs" -> BrideRouteFunctions.browseDjsRoute()
+                    else -> BrideRouteFunctions.serviceCategoriesRoute()
+                }
+            }
+        )
+    } else {
+        val returnHome: () -> Unit = { servicesStartRoute = null }
+        BackHandler(onBack = returnHome)
+        BrideNavGraph(
+            startDestination = servicesStartRoute!!,
+            onNavigateHome = returnHome
+        )
+    }
+}
+
+@Composable
+private fun ProviderDashboardRoute() {
+    val uid = FirebaseAuth.getInstance().currentUser?.uid
+    var providerName by remember { mutableStateOf("Provider") }
+    val todayDate = remember {
+        SimpleDateFormat("EEEE, d MMMM yyyy", Locale.ENGLISH).format(Date())
+    }
+
+    LaunchedEffect(uid) {
+        if (uid != null) {
+            try {
+                val userDoc = FirebaseFirestore.getInstance()
+                    .collection("User")
+                    .document(uid)
+                    .get()
+                    .await()
+                val fetchedName = userDoc.getString("fullName")
+                if (!fetchedName.isNullOrBlank()) {
+                    providerName = fetchedName
+                }
+            } catch (_: Exception) {
+                // Keep default name if fetch fails
+            }
+        }
+    }
+
+    ProviderDashboardScreen(
+        providerName = providerName,
+        todayDateString = todayDate
+    )
 }
 
 // Groom-only navigation. Existing auth, bride and provider flows stay unchanged.

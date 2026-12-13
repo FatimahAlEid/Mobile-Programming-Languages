@@ -7,3 +7,6 @@ Brideline is a mobile application that brings wedding services together in one p
 - [Project Documentation](docs/)
 - [Milestone 2 Project Board](https://github.com/users/FatimahAlbannai/projects/2/views/1)
 - [Milestone 3-A Project Board](https://github.com/users/FatimahAlbannai/projects/3/views/1)
+- [Final Milestone Project Board](https://github.com/users/FatimahAlEid/projects/4/views/1)
+
+  
