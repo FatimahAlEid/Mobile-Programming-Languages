@@ -100,6 +100,7 @@ fun BookingScreen(
     onNavigateProfile: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val coroutineScope = rememberCoroutineScope()
     val db = remember {
         try {
             FirebaseFirestore.getInstance()
@@ -486,14 +487,20 @@ fun BookingScreen(
 
             // Confirm Appointment button
             item {
-                val coroutineScope = rememberCoroutineScope()
                 Button(
                     onClick = {
+                        isConfirmed = true
+                        onConfirmAppointment(
+                            formattedSelectedDate,
+                            selectedTime
+                        )
+
                         coroutineScope.launch {
-                            val uid = currentUser?.uid
+                            val firestore = db ?: return@launch
+                            val uid = currentUser?.uid.orEmpty()
                             var weddingId = "preview-wedding"
-                            val firestore = db
-                            if (uid != null && firestore != null) {
+
+                            if (uid.isNotBlank()) {
                                 try {
                                     val weddingQuery = firestore.collection("Wedding")
                                         .whereEqualTo("groomId", uid)
@@ -518,7 +525,7 @@ fun BookingScreen(
 
                             val bookingData = hashMapOf(
                                 "weddingId" to weddingId,
-                                "userId" to (uid ?: ""),
+                                "userId" to uid,
                                 "providerName" to providerName,
                                 "serviceCategory" to serviceCategory,
                                 "date" to formattedSelectedDate,
@@ -527,21 +534,10 @@ fun BookingScreen(
                                 "appointmentAt" to Timestamp(Date())
                             )
 
-                            if (firestore != null) {
-                                try {
-                                    firestore.collection("Booking")
-                                        .add(bookingData)
-                                        .await()
-                                } catch (_: Exception) {
-                                }
+                            try {
+                                firestore.collection("Booking").add(bookingData)
+                            } catch (_: Exception) {
                             }
-
-                            isConfirmed = true
-
-                            onConfirmAppointment(
-                                formattedSelectedDate,
-                                selectedTime
-                            )
                         }
                     },
                     modifier = Modifier

@@ -1,5 +1,6 @@
 package com.example.brideline.navigation
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -234,22 +235,28 @@ fun BrideNavGraph(
             arguments = listOf(
                 navArgument("providerName") {
                     type = NavType.StringType
+                    nullable = true
                     defaultValue = "Rose Land"
                 },
                 navArgument("serviceCategory") {
                     type = NavType.StringType
+                    nullable = true
                     defaultValue = "Florist · Eastern Province"
                 }
             )
         ) { backStackEntry ->
-            val providerName = backStackEntry.arguments?.getString("providerName") ?: "Rose Land"
-            val serviceCategory =
-                backStackEntry.arguments?.getString("serviceCategory") ?: "Florist · Eastern Province"
+            val rawName = backStackEntry.arguments?.getString("providerName")
+            val rawCategory = backStackEntry.arguments?.getString("serviceCategory")
+            val providerName = if (!rawName.isNullOrBlank()) Uri.decode(rawName) else "Rose Land"
+            val serviceCategory = if (!rawCategory.isNullOrBlank()) Uri.decode(rawCategory) else "Florist · Eastern Province"
 
             BookingScreen(
                 providerName = providerName,
                 serviceCategory = serviceCategory,
                 onBackClick = { navController.popBackStack() },
+                onConfirmAppointment = { _, _ ->
+                    navController.popBackStack()
+                },
                 onNavigateHome = onNavigateHome,
                 onNavigateServices = navigateToServicesRoot,
                 onNavigateProfile = onNavigateProfile
