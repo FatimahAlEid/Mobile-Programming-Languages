@@ -194,8 +194,7 @@ fun ProviderDetailsScreen(
                 .await()
                 .documents
                 .mapNotNull(::providerServiceFromDocument)
-                .sortedBy { it.serviceName.lowercase(Locale.ROOT) }
-
+                .sortedBy { it.serviceName.lowercase() }
             val ratingDocuments = runCatching {
                 db.collection("Rating")
                     .whereEqualTo("businessId", businessId)
