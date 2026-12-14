@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -155,7 +156,7 @@ fun BookingsCalendarScreen(
     actionError: String? = null,
     onRetryLoad: () -> Unit = {}
 ) {
-    var currentTab by remember(selectedTab) { mutableStateOf(selectedTab) }
+    var currentTab by rememberSaveable(selectedTab) { mutableStateOf(selectedTab) }
     var displayedCalendarDays by remember(calendarDays) { mutableStateOf(calendarDays) }
     var displayedAppointment by remember(selectedAppointment) {
         mutableStateOf(selectedAppointment)
@@ -940,13 +941,18 @@ fun ProviderBookingsCalendarScreen(
     var actionError by remember(providerId) { mutableStateOf<String?>(null) }
     var retry by remember(providerId) { mutableIntStateOf(0) }
 
-    var displayedMonth by remember(providerId) {
-        mutableStateOf(startOfCurrentMonth())
+    var displayedMonthMillis by rememberSaveable(providerId) {
+        mutableStateOf(startOfCurrentMonth().timeInMillis)
     }
-    var selectedDateKey by remember(providerId) {
+    val displayedMonth = remember(displayedMonthMillis) {
+        Calendar.getInstance().apply {
+            timeInMillis = displayedMonthMillis
+        }
+    }
+    var selectedDateKey by rememberSaveable(providerId) {
         mutableStateOf(formatCalendarDateKey(Date()))
     }
-    var hasAutoSelectedAppointment by remember(providerId) {
+    var hasAutoSelectedAppointment by rememberSaveable(providerId) {
         mutableStateOf(false)
     }
 
@@ -1039,14 +1045,14 @@ fun ProviderBookingsCalendarScreen(
                                                 !it.appointmentAt.before(now)
                                             } ?: confirmedBookings.last()
 
-                                        displayedMonth = Calendar.getInstance().apply {
+                                        displayedMonthMillis = Calendar.getInstance().apply {
                                             time = appointmentToOpen.appointmentAt
                                             set(Calendar.DAY_OF_MONTH, 1)
                                             set(Calendar.HOUR_OF_DAY, 0)
                                             set(Calendar.MINUTE, 0)
                                             set(Calendar.SECOND, 0)
                                             set(Calendar.MILLISECOND, 0)
-                                        }
+                                        }.timeInMillis
 
                                         selectedDateKey = formatCalendarDateKey(
                                             appointmentToOpen.appointmentAt
@@ -1098,7 +1104,7 @@ fun ProviderBookingsCalendarScreen(
             set(Calendar.DAY_OF_MONTH, 1)
         }
 
-        displayedMonth = newMonth
+        displayedMonthMillis = newMonth.timeInMillis
         val monthPrefix = formatCalendarDate(newMonth.time, "yyyy-MM")
 
         selectedDateKey = appointments

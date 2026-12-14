@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,7 +105,7 @@ fun ProviderMessagesInboxScreen(
     }
     var isLoading by remember(providerId) { mutableStateOf(true) }
     var loadError by remember(providerId) { mutableStateOf<String?>(null) }
-    var retry by remember(providerId) { mutableIntStateOf(0) }
+    var retry by rememberSaveable(providerId) { mutableIntStateOf(0) }
 
     DisposableEffect(db, providerId, retry) {
         isLoading = true

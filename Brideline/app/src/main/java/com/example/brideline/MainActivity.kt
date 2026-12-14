@@ -29,9 +29,6 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,12 +46,15 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+
                     "groom" -> {
                         GroomBudgetNavigation()
                     }
+
                     "bride" -> {
                         BrideNavigation()
                     }
+
                     "provider" -> {
                         ProviderDashboardRoute()
                     }
@@ -76,19 +76,36 @@ private fun BrideNavigation() {
             },
             onNavigateToCategory = { routeKey ->
                 servicesStartRoute = when (routeKey) {
-                    "browse_makeup" -> BrideRouteFunctions.browseMakeupArtistsRoute()
-                    "browse_hair" -> BrideRouteFunctions.browseHairStylistsRoute()
-                    "browse_flowers" -> BrideRouteFunctions.browseFlowerShopsRoute()
-                    "browse_venues" -> BrideRouteFunctions.browseVenuesDecorRoute()
-                    "browse_designers" -> BrideRouteFunctions.browseDesignersBoutiquesRoute()
-                    "browse_djs" -> BrideRouteFunctions.browseDjsRoute()
-                    else -> BrideRouteFunctions.serviceCategoriesRoute()
+                    "browse_makeup" ->
+                        BrideRouteFunctions.browseMakeupArtistsRoute()
+
+                    "browse_hair" ->
+                        BrideRouteFunctions.browseHairStylistsRoute()
+
+                    "browse_flowers" ->
+                        BrideRouteFunctions.browseFlowerShopsRoute()
+
+                    "browse_venues" ->
+                        BrideRouteFunctions.browseVenuesDecorRoute()
+
+                    "browse_designers" ->
+                        BrideRouteFunctions.browseDesignersBoutiquesRoute()
+
+                    "browse_djs" ->
+                        BrideRouteFunctions.browseDjsRoute()
+
+                    else ->
+                        BrideRouteFunctions.serviceCategoriesRoute()
                 }
             }
         )
     } else {
-        val returnHome: () -> Unit = { servicesStartRoute = null }
+        val returnHome: () -> Unit = {
+            servicesStartRoute = null
+        }
+
         BackHandler(onBack = returnHome)
+
         BrideNavGraph(
             startDestination = servicesStartRoute!!,
             onNavigateHome = returnHome
@@ -98,45 +115,23 @@ private fun BrideNavigation() {
 
 @Composable
 private fun ProviderDashboardRoute() {
-    val uid = FirebaseAuth.getInstance().currentUser?.uid
-    var providerName by remember { mutableStateOf("Provider") }
-    val todayDate = remember {
-        SimpleDateFormat("EEEE, d MMMM yyyy", Locale.ENGLISH).format(Date())
-    }
-
-    LaunchedEffect(uid) {
-        if (uid != null) {
-            try {
-                val userDoc = FirebaseFirestore.getInstance()
-                    .collection("User")
-                    .document(uid)
-                    .get()
-                    .await()
-                val fetchedName = userDoc.getString("fullName")
-                if (!fetchedName.isNullOrBlank()) {
-                    providerName = fetchedName
-                }
-            } catch (_: Exception) {
-                // Keep default name if fetch fails
-            }
-        }
-    }
-
-    ProviderDashboardScreen(
-        providerName = providerName,
-        todayDateString = todayDate
-    )
+    ProviderDashboardFirestoreScreen()
 }
 
-// Groom-only navigation. Existing auth, bride and provider flows stay unchanged.
+// Groom-only navigation. Existing auth, bride, and provider flows stay unchanged.
 @Composable
 private fun GroomBudgetNavigation() {
     var showBudget by rememberSaveable { mutableStateOf(false) }
 
     if (!showBudget) {
-        GroomHomeScreen(onBudget = { showBudget = true })
+        GroomHomeScreen(
+            onBudget = { showBudget = true }
+        )
     } else {
-        val returnHome: () -> Unit = { showBudget = false }
+        val returnHome: () -> Unit = {
+            showBudget = false
+        }
+
         BackHandler(onBack = returnHome)
         GroomWeddingBudget(onHome = returnHome)
     }
@@ -146,14 +141,19 @@ private fun GroomBudgetNavigation() {
 private fun GroomWeddingBudget(onHome: () -> Unit) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid
     var retry by remember { mutableStateOf(0) }
-    var weddingId by remember(uid, retry) { mutableStateOf<String?>(null) }
-    var error by remember(uid, retry) { mutableStateOf<String?>(null) }
+    var weddingId by remember(uid, retry) {
+        mutableStateOf<String?>(null)
+    }
+    var error by remember(uid, retry) {
+        mutableStateOf<String?>(null)
+    }
 
     LaunchedEffect(uid, retry) {
         if (uid == null) {
             error = "Please sign in to view your budget."
             return@LaunchedEffect
         }
+
         try {
             val result = FirebaseFirestore.getInstance()
                 .collection("Wedding")
@@ -175,6 +175,7 @@ private fun GroomWeddingBudget(onHome: () -> Unit) {
     }
 
     val currentWeddingId = weddingId
+
     if (currentWeddingId != null) {
         BudgetOverviewRoute(
             weddingId = currentWeddingId,
@@ -192,18 +193,26 @@ private fun GroomWeddingBudget(onHome: () -> Unit) {
         )
     } else {
         Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             val message = error
+
             if (message == null) {
                 CircularProgressIndicator()
             } else {
                 Text(message)
-                TextButton(onClick = { retry++ }) { Text("Retry") }
+                TextButton(onClick = { retry++ }) {
+                    Text("Retry")
+                }
             }
-            TextButton(onClick = onHome) { Text("Back") }
+
+            TextButton(onClick = onHome) {
+                Text("Back")
+            }
         }
     }
 }

@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,7 +92,7 @@ fun ProviderBookingRequestDetailsScreen(
     }
     var isLoading by remember(bookingId) { mutableStateOf(true) }
     var loadError by remember(bookingId) { mutableStateOf<String?>(null) }
-    var retry by remember(bookingId) { mutableIntStateOf(0) }
+    var retry by rememberSaveable(bookingId) { mutableIntStateOf(0) }
 
     LaunchedEffect(providerId, bookingId, retry) {
         isLoading = true

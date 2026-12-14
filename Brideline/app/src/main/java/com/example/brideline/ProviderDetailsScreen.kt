@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -402,7 +403,7 @@ private fun ProviderDetailsContent(
     selectedBottomTab: BridelineNavTab,
     onBottomNavClick: (BridelineNavTab) -> Unit
 ) {
-    var selectedServiceId by remember(services) {
+    var selectedServiceId by rememberSaveable(services) {
         mutableStateOf(services.firstOrNull()?.id)
     }
     val selectedService = services.firstOrNull { it.id == selectedServiceId }

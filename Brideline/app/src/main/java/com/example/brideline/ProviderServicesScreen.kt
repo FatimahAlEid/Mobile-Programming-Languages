@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,15 +88,15 @@ fun ProviderServicesScreen(
     }
     var isLoading by remember(providerId) { mutableStateOf(true) }
     var loadError by remember(providerId) { mutableStateOf<String?>(null) }
-    var retry by remember(providerId) { mutableIntStateOf(0) }
+    var retry by rememberSaveable(providerId) { mutableIntStateOf(0) }
 
-    var showEditor by remember { mutableStateOf(false) }
-    var editingService by remember {
-        mutableStateOf<ProviderServiceItem?>(null)
-    }
-    var serviceNameInput by remember { mutableStateOf("") }
-    var priceInput by remember { mutableStateOf("") }
-    var editorError by remember { mutableStateOf<String?>(null) }
+    var showEditor by rememberSaveable { mutableStateOf(false) }
+    var editingServiceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var serviceNameInput by rememberSaveable { mutableStateOf("") }
+    var priceInput by rememberSaveable { mutableStateOf("") }
+    var editorError by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val editingService = services.firstOrNull { it.id == editingServiceId }
     var isSaving by remember { mutableStateOf(false) }
 
     LaunchedEffect(providerId, retry) {
@@ -152,7 +153,7 @@ fun ProviderServicesScreen(
     }
 
     fun openAddService() {
-        editingService = null
+        editingServiceId = null
         serviceNameInput = ""
         priceInput = ""
         editorError = null
@@ -160,7 +161,7 @@ fun ProviderServicesScreen(
     }
 
     fun openEditService(service: ProviderServiceItem) {
-        editingService = service
+        editingServiceId = service.id
         serviceNameInput = service.serviceName
         priceInput = service.price?.let(::formatPrice).orEmpty()
         editorError = null
@@ -191,9 +192,7 @@ fun ProviderServicesScreen(
 
         coroutineScope.launch {
             try {
-                val service = editingService
-
-                if (service == null) {
+                if (editingServiceId == null) {
                     db.collection("Service")
                         .document()
                         .set(
@@ -205,6 +204,8 @@ fun ProviderServicesScreen(
                         )
                         .await()
                 } else {
+                    val service = editingService
+                        ?: throw IllegalStateException("Wait for the service to load, then try again.")
                     val serviceReference = db.collection("Service")
                         .document(service.id)
 
@@ -245,7 +246,7 @@ fun ProviderServicesScreen(
             },
             title = {
                 Text(
-                    text = if (editingService == null) {
+                    text = if (editingServiceId == null) {
                         "Add service"
                     } else {
                         "Edit service"
@@ -303,7 +304,7 @@ fun ProviderServicesScreen(
                         )
                     } else {
                         Text(
-                            text = if (editingService == null) "Add" else "Save",
+                            text = if (editingServiceId == null) "Add" else "Save",
                             color = ProviderServicesRose
                         )
                     }

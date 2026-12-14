@@ -34,6 +34,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -446,11 +447,14 @@ fun ProviderDashboardScreen(
     onAppointmentClick: (UpcomingAppointment) -> Unit = {},
     onBottomNavClick: (String) -> Unit = {}
 ) {
-    var showCalendarScreen by remember { mutableStateOf(false) }
-    var showMessagesScreen by remember { mutableStateOf(false) }
-    var showServicesScreen by remember { mutableStateOf(false) }
-    var selectedRequest by remember {
-        mutableStateOf<PendingRequest?>(null)
+    var showCalendarScreen by rememberSaveable { mutableStateOf(false) }
+    var showMessagesScreen by rememberSaveable { mutableStateOf(false) }
+    var showServicesScreen by rememberSaveable { mutableStateOf(false) }
+    var selectedRequestId by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+    val selectedRequest = pendingRequests.firstOrNull {
+        it.id == selectedRequestId
     }
     var selectedConversation by remember {
         mutableStateOf<ProviderMessageConversation?>(null)
@@ -486,17 +490,17 @@ fun ProviderDashboardScreen(
                 providerId = providerId,
                 bookingId = request.id,
                 fallbackRequest = request,
-                onBack = { selectedRequest = null },
+                onBack = { selectedRequestId = null },
                 onAccept = {
-                    selectedRequest = null
+                    selectedRequestId = null
                     onAcceptRequestClick(request)
                 },
                 onDecline = {
-                    selectedRequest = null
+                    selectedRequestId = null
                     onDeclineRequestClick(request)
                 },
                 onBottomNavClick = { tab ->
-                    selectedRequest = null
+                    selectedRequestId = null
                     when (tab) {
                         BridelineNavTab.Home -> Unit
                         BridelineNavTab.Calendar -> showCalendarScreen = true
@@ -674,7 +678,7 @@ fun ProviderDashboardScreen(
                         showEmptyState = !isLoading && loadError == null,
                         onViewAllClick = onViewAllRequestsClick,
                         onReviewClick = { request ->
-                            selectedRequest = request
+                            selectedRequestId = request.id
                             onReviewRequestClick(request)
                         },
                         onAcceptClick = onAcceptRequestClick,
