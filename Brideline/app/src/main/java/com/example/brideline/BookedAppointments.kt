@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.brideline.ui.BridelineServicesBottomBar
 import com.example.brideline.ui.ServicesNavTab
+import com.example.brideline.ui.screens.ServiceCategoriesScreen
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -59,7 +60,10 @@ private enum class AppointmentSubScreen {
     LIST,
     DETAILS,
     REVIEW,
-    CHAT
+    CHAT,
+    HOME,
+    SERVICES,
+    PROFILE
 }
 
 @Composable
@@ -96,7 +100,10 @@ fun BookedAppointmentsScreen(
             AppointmentSubScreen.CHAT -> {
                 currentSubScreen = AppointmentSubScreen.DETAILS
             }
-            AppointmentSubScreen.DETAILS -> {
+            AppointmentSubScreen.DETAILS,
+            AppointmentSubScreen.HOME,
+            AppointmentSubScreen.SERVICES,
+            AppointmentSubScreen.PROFILE -> {
                 selectedBookingId = null
                 reviewProviderName = null
                 currentSubScreen = AppointmentSubScreen.LIST
@@ -107,11 +114,50 @@ fun BookedAppointmentsScreen(
         }
     }
 
+    val navigateToHomeTab: () -> Unit = {
+        onHome()
+        currentSubScreen = AppointmentSubScreen.HOME
+    }
+
+    val navigateToServicesTab: () -> Unit = {
+        onServices()
+        currentSubScreen = AppointmentSubScreen.SERVICES
+    }
+
+    val navigateToProfileTab: () -> Unit = {
+        onProfile()
+        currentSubScreen = AppointmentSubScreen.PROFILE
+    }
+
     BackHandler(enabled = currentSubScreen != AppointmentSubScreen.LIST) {
         goBackStep()
     }
 
     when (currentSubScreen) {
+        AppointmentSubScreen.HOME -> {
+            BrideHomeScreen(
+                onNavigateToServices = navigateToServicesTab,
+                onNavigateToProfile = navigateToProfileTab
+            )
+        }
+
+        AppointmentSubScreen.SERVICES -> {
+            ServiceCategoriesScreen(
+                onBackClick = { currentSubScreen = AppointmentSubScreen.LIST },
+                onNavigateHome = navigateToHomeTab,
+                onNavigateServices = { currentSubScreen = AppointmentSubScreen.LIST },
+                onNavigateProfile = navigateToProfileTab
+            )
+        }
+
+        AppointmentSubScreen.PROFILE -> {
+            ProfileScreen(
+                onNavigateBack = { currentSubScreen = AppointmentSubScreen.LIST },
+                onNavigateToHome = navigateToHomeTab,
+                onNavigateToServices = navigateToServicesTab
+            )
+        }
+
         AppointmentSubScreen.REVIEW -> {
             val bookingId = selectedBookingId
             val providerName = reviewProviderName.orEmpty().ifBlank { "Service Provider" }
@@ -122,9 +168,9 @@ fun BookedAppointmentsScreen(
                     providerName = providerName,
                     onBack = { currentSubScreen = AppointmentSubScreen.DETAILS },
                     onReviewSubmitted = { currentSubScreen = AppointmentSubScreen.DETAILS },
-                    onHome = onHome,
-                    onServices = onServices,
-                    onProfile = onProfile,
+                    onHome = navigateToHomeTab,
+                    onServices = navigateToServicesTab,
+                    onProfile = navigateToProfileTab,
                     modifier = modifier
                 )
             } else {
@@ -139,9 +185,9 @@ fun BookedAppointmentsScreen(
                     appointmentId = bookingId,
                     onBack = { currentSubScreen = AppointmentSubScreen.DETAILS },
                     modifier = modifier,
-                    onHome = onHome,
-                    onServices = onServices,
-                    onProfile = onProfile
+                    onHome = navigateToHomeTab,
+                    onServices = navigateToServicesTab,
+                    onProfile = navigateToProfileTab
                 )
             } else {
                 currentSubScreen = AppointmentSubScreen.LIST
@@ -169,9 +215,9 @@ fun BookedAppointmentsScreen(
                         currentSubScreen = AppointmentSubScreen.REVIEW
                     },
                     modifier = modifier,
-                    onHome = onHome,
-                    onServices = onServices,
-                    onProfile = onProfile
+                    onHome = navigateToHomeTab,
+                    onServices = navigateToServicesTab,
+                    onProfile = navigateToProfileTab
                 )
             } else {
                 currentSubScreen = AppointmentSubScreen.LIST
@@ -204,9 +250,9 @@ fun BookedAppointmentsScreen(
                     selectedBookingId = id
                     currentSubScreen = AppointmentSubScreen.DETAILS
                 },
-                onHome = onHome,
-                onServices = onServices,
-                onProfile = onProfile,
+                onHome = navigateToHomeTab,
+                onServices = navigateToServicesTab,
+                onProfile = navigateToProfileTab,
                 modifier = modifier
             )
         }
